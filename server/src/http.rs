@@ -690,19 +690,18 @@ fn event(name: &str, theme: &ThemeState) -> Result<Event, Infallible> {
 async fn static_handler(State(state): State<AppState>, request: Request) -> Response {
     let index = state.config.static_dir.join("index.html");
     if index.is_file() {
-        let cache = if request.uri().path().starts_with("/assets/") {
-            "public, max-age=31536000, immutable"
-        } else {
-            "no-cache"
-        };
         let mut response = ServeDir::new(&state.config.static_dir)
             .fallback(ServeFile::new(index))
             .oneshot(request)
             .await
             .into_response();
-        response
-            .headers_mut()
-            .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+        let headers = response.headers_mut();
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store, no-cache, must-revalidate"),
+        );
+        headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+        headers.insert(header::EXPIRES, HeaderValue::from_static("0"));
         return response;
     }
 
@@ -787,7 +786,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn static_files_disable_index_caching_and_allow_asset_caching() {
+    async fn static_files_are_never_cached() {
         let base =
             std::env::temp_dir().join(format!("nix-web-gui-static-{}", std::process::id()));
         let assets = base.join("assets");
@@ -805,7 +804,12 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(index.status(), StatusCode::OK);
-        assert_eq!(index.headers()[header::CACHE_CONTROL], "no-cache");
+        assert_eq!(
+            index.headers()[header::CACHE_CONTROL],
+            "no-store, no-cache, must-revalidate"
+        );
+        assert_eq!(index.headers()[header::PRAGMA], "no-cache");
+        assert_eq!(index.headers()[header::EXPIRES], "0");
 
         let asset = router(state)
             .oneshot(
@@ -819,7 +823,7 @@ mod tests {
         assert_eq!(asset.status(), StatusCode::OK);
         assert_eq!(
             asset.headers()[header::CACHE_CONTROL],
-            "public, max-age=31536000, immutable"
+            "no-store, no-cache, must-revalidate"
         );
 
         let _ = std::fs::remove_dir_all(base);

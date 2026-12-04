@@ -236,6 +236,11 @@ that use the Ojuny theming module can leave the option unset and let
 `config.ojuny.style.palette` flow through `nixosModules.ojuny-theme`. There is
 no theme picker in the web UI.
 
+Every static file is served with `Cache-Control: no-store, no-cache,
+must-revalidate`, `Pragma: no-cache` and `Expires: 0`, including the hashed
+assets. The browser therefore loads the shell and assets fresh on every
+navigation, so a rebuilt package is visible without a hard reload.
+
 ## TLS termination
 
 - There is no built-in TLS listener and no certificate management. See

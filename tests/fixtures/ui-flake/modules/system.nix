@@ -82,4 +82,10 @@
 
   /* @option widget = "text"; label = "Apply target"; applyCommand = "touch applied.txt"; */
   services.applyTarget = "before";
+
+  /* @option widget = "theme"; label = "Color palette"; */
+  services.palette = "tokyo-night-storm";
+
+  /* @option widget = "mounts"; label = "Data disks"; */
+  fileSystems = { };
 }
