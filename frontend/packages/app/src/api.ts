@@ -356,7 +356,6 @@ export type WebConfig = {
   splash_start_command: string | null;
   splash_end_command: string | null;
   view_mode: string | null;
-  theme: string | null;
 };
 
 export type StyleEntry = {

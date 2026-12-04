@@ -351,14 +351,31 @@ const configBody = await evaluate('document.body.innerText');
 if (!configBody.includes('Environment reload command')) {
   throw new Error('environment reload field is missing from the config panel');
 }
-if (!configBody.includes('Tokyo Night Storm')) {
-  throw new Error('theme selector is missing the Tokyo Night Storm default');
+if (configBody.includes('Color palettes')) {
+  throw new Error('the web theme picker is still present in the config panel');
+}
+const chrome = await evaluate(`(() => {
+  const top = document.querySelector('.topbar')?.innerText ?? '';
+  const bottom = document.querySelector('.bottombar')?.innerText ?? '';
+  return top + ' ' + bottom;
+})()`);
+if (/tokyo-night|everforest|nix-settings-gui|color palettes/i.test(chrome)) {
+  throw new Error(`theme or engine is printed in the chrome: ${chrome}`);
 }
 
 await clickText('Flake Inputs');
 await sleep(600);
 const flakeBody = await evaluate('document.body.innerText');
 if (!flakeBody.includes('Add input')) throw new Error('flake inputs view did not open');
+if (!flakeBody.includes('Configure') && !flakeBody.includes('Add nixpkgs')) {
+  throw new Error('the nixpkgs card is missing its configure action');
+}
+const flakeActions = await evaluate(
+  'document.querySelector(".topbar-actions")?.innerText ?? ""',
+);
+if (!flakeActions.includes('Save & rebuild') || !flakeActions.includes('Diff')) {
+  throw new Error('the file actions disappear off the settings pages');
+}
 
 if (errors.length) throw new Error(errors.join('\n'));
 console.log(JSON.stringify({ cards, monitorTiles, gridHandles, dragged: true, gridDragged: true, add: true, rename: true, remove: true, diff: true, save: true, media: true, apply: true, addOption: true, addFile: true, rebuild: true, flakeInputs: true, bindFields, visibleWhen: true, terminal: true }));

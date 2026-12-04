@@ -88,10 +88,16 @@ in
       type = types.str;
       default =
         let
+          scheme = config.stylix.base16Scheme or null;
           palette = config.ojuny.style.palette or null;
         in
-        if palette != null then palette else "tokyo-night-storm";
-      description = "Base16 scheme name from pkgs.base16-schemes. The theming module feeds this from config.ojuny.style.palette.";
+        if scheme != null && (config.stylix.enable or false) then
+          removeSuffix ".yaml" (baseNameOf (toString scheme))
+        else if palette != null then
+          palette
+        else
+          "tokyo-night-storm";
+      description = "Base16 scheme name from pkgs.base16-schemes. Stylix drives this by default; the Ojuny theming module can override it through config.ojuny.style.palette.";
     };
 
     themeFile = mkOption {

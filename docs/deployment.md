@@ -229,6 +229,13 @@ seconds. It also carries `progress` events for scan, save, apply, update-check,
 and rebuild jobs. Buffering proxies delay the palette update but do not break
 it.
 
+The palette itself is a Nix-level setting. `services.nix-web-gui.theme`
+defaults from `config.stylix.base16Scheme` when stylix is enabled, so enabling
+stylix and setting `stylix.base16Scheme` is enough to theme the browser. Hosts
+that use the Ojuny theming module can leave the option unset and let
+`config.ojuny.style.palette` flow through `nixosModules.ojuny-theme`. There is
+no theme picker in the web UI.
+
 ## TLS termination
 
 - There is no built-in TLS listener and no certificate management. See

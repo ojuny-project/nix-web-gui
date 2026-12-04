@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{FromRequestParts, Request, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
@@ -690,11 +690,20 @@ fn event(name: &str, theme: &ThemeState) -> Result<Event, Infallible> {
 async fn static_handler(State(state): State<AppState>, request: Request) -> Response {
     let index = state.config.static_dir.join("index.html");
     if index.is_file() {
-        return ServeDir::new(&state.config.static_dir)
+        let cache = if request.uri().path().starts_with("/assets/") {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-cache"
+        };
+        let mut response = ServeDir::new(&state.config.static_dir)
             .fallback(ServeFile::new(index))
             .oneshot(request)
             .await
             .into_response();
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+        return response;
     }
 
     Html(PLACEHOLDER).into_response()
@@ -775,6 +784,45 @@ mod tests {
             .unwrap();
         let value: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["name"], "catppuccin-mocha");
+    }
+
+    #[tokio::test]
+    async fn static_files_disable_index_caching_and_allow_asset_caching() {
+        let base =
+            std::env::temp_dir().join(format!("nix-web-gui-static-{}", std::process::id()));
+        let assets = base.join("assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        std::fs::write(base.join("index.html"), "<html></html>").unwrap();
+        std::fs::write(assets.join("index-abc.js"), "console.log(1);").unwrap();
+
+        let mut state = test_state();
+        let mut config = (*state.config).clone();
+        config.static_dir = base.clone();
+        state.config = Arc::new(config);
+
+        let index = router(state.clone())
+            .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(index.status(), StatusCode::OK);
+        assert_eq!(index.headers()[header::CACHE_CONTROL], "no-cache");
+
+        let asset = router(state)
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/index-abc.js")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(asset.status(), StatusCode::OK);
+        assert_eq!(
+            asset.headers()[header::CACHE_CONTROL],
+            "public, max-age=31536000, immutable"
+        );
+
+        let _ = std::fs::remove_dir_all(base);
     }
 
     // INVENTORY: http.9.2

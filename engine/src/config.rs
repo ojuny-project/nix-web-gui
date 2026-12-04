@@ -35,8 +35,6 @@ pub struct WebConfig {
     pub splash_end_command: Option<String>,
     #[serde(default)]
     pub view_mode: Option<String>,
-    #[serde(default = "default_theme")]
-    pub theme: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -53,10 +51,6 @@ fn default_splash_start() -> Option<String> {
 
 fn default_splash_end() -> Option<String> {
     Some("ojuny-login-splash-stop".to_string())
-}
-
-fn default_theme() -> Option<String> {
-    Some("tokyo-night-storm".to_string())
 }
 
 impl Default for WebConfig {
@@ -76,7 +70,6 @@ impl Default for WebConfig {
             splash_start_command: default_splash_start(),
             splash_end_command: default_splash_end(),
             view_mode: None,
-            theme: default_theme(),
         }
     }
 }
@@ -165,7 +158,6 @@ impl WebConfig {
         self.splash_start_command = clean(self.splash_start_command.take());
         self.splash_end_command = clean(self.splash_end_command.take());
         self.view_mode = clean(self.view_mode.take());
-        self.theme = clean(self.theme.take());
         if self.environment_reload_command.is_none() {
             let mut commands = Vec::new();
             if self.reload_mango_on_rebuild {
@@ -252,7 +244,6 @@ mod tests {
         assert!(config.live_apply);
         assert!(!config.auto_git_sync);
         assert_eq!(config.rebuild_command.as_deref(), Some("ojuny rebuild"));
-        assert_eq!(config.theme.as_deref(), Some("tokyo-night-storm"));
     }
 
     #[test]

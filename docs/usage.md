@@ -405,7 +405,6 @@ The `Configure` panel edits the shared desktop config file at
 | Show splash on reload | `show_splash_on_reload` |
 | Splash start command | `splash_start_command`, default `ojuny-login-splash-start` |
 | Splash end command | `splash_end_command`, default `ojuny-login-splash-stop` |
-| Theme | `theme`, the per-user base16 scheme; default `tokyo-night-storm` |
 | View mode | `view_mode`, preserved for the desktop app |
 | Apply changes immediately | `live_apply` |
 | Sync git on open and save | `auto_git_sync` |
@@ -446,14 +445,16 @@ Secure Boot, stay manual.
 
 ## Theme and the minimal build
 
-- The header and footer show the active base16 scheme name. The server serves it
-  at `/api/theme` and pushes `theme.changed` on `/api/events`; the page applies
-  the new palette without a reload. By default the name comes from
-  `/etc/nix-web-gui/theme`.
-- The Configure panel has a theme selector. It defaults to
-  `tokyo-night-storm`, and the server default is also `tokyo-night-storm`.
-- The theme control is a searchable swatch picker instead of a plain select. The
-  search matches the scheme id, name, and author.
+- The active base16 scheme is served at `/api/theme` and pushed as
+  `theme.changed` on `/api/events`; the page applies the new palette without a
+  reload. The name comes from `/etc/nix-web-gui/theme`.
+- `services.nix-web-gui.theme` defaults from `config.stylix.base16Scheme` when
+  stylix is enabled, so a stylix palette themes the browser as well. The Ojuny
+  theming module can override the name through `config.ojuny.style.palette`.
+- The web GUI has no theme picker. The palette is a Nix-level setting, edited
+  through the scanned Theme page when the flake exposes one.
+- The theme control for scanned Nix menus is a searchable swatch picker instead
+  of a plain select. The search matches the scheme id, name, and author.
 - A font control lists installed fonts, filters to monospace when the option
   asks for it, and renders a live preview sample.
 - An icon-theme control filters by the option `variant`; icon and cursor

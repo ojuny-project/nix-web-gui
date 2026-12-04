@@ -2367,7 +2367,6 @@ mod tests {
         assert_eq!(defaults["result"]["live_apply"], true);
         assert_eq!(defaults["result"]["rebuild_command"], "ojuny rebuild");
         assert_eq!(defaults["result"]["show_splash_on_reload"], false);
-        assert_eq!(defaults["result"]["theme"], "tokyo-night-storm");
         assert_eq!(
             defaults["result"]["splash_start_command"],
             "ojuny-login-splash-start"
@@ -2377,7 +2376,6 @@ mod tests {
         let updated = call(&mut session, "config.get", json!({}));
         assert_eq!(updated["result"]["live_apply"], false);
         assert_eq!(updated["result"]["rebuild_command"], "ojuny rebuild");
-        assert_eq!(updated["result"]["theme"], "tokyo-night-storm");
         let _ = std::fs::remove_dir_all(root);
         let _ = std::fs::remove_dir_all(home);
     }

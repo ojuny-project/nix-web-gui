@@ -130,6 +130,9 @@
           nixos-test-auth-config = import ./tests/nixos-test-auth-config.nix {
             inherit self pkgs system;
           };
+          nixos-test-theme = import ./tests/nixos-test-theme.nix {
+            inherit self pkgs system;
+          };
           nixos-test-secureboot = import ./tests/nixos-test-secureboot.nix {
             inherit self pkgs system;
           };

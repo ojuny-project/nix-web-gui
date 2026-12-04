@@ -6,7 +6,6 @@
     OJUNY_WIDGET_KINDS,
     Panel,
     applyTheme,
-    schemeById,
     type ControlDescriptor,
     type ControlValue,
   } from "@nix-web-gui/ui";
@@ -87,8 +86,6 @@
   let diff = "";
   let showDiff = false;
   let cancelRequested = false;
-  let themeName = "tokyo-night-storm";
-  let engine = "loading";
   let insert: { menuFile: string; marker: ScanInsert; snippet: ScanSnippet } | null =
     null;
   let insertValues: Record<string, string> = {};
@@ -101,6 +98,19 @@
   let inputUrl = "";
   let inputDescription = "";
   let editingName: string | null = null;
+  let nixpkgsDialog = false;
+  let nixpkgsType = "github";
+  let nixpkgsChannel = "nixos-unstable";
+  let nixpkgsRegistry = "";
+  let nixpkgsOwner = "";
+  let nixpkgsRepo = "";
+  let nixpkgsRef = "";
+  let nixpkgsCommit = "";
+  let nixpkgsHost = "";
+  let nixpkgsUrlText = "";
+  let nixpkgsDescription = "";
+  let nixpkgsChannels: string[] = [];
+  let nixpkgsScanBusy = false;
   let gitStatus: GitStatus | null = null;
   let gitBusy = false;
   let gitStatusBusy = false;
@@ -120,7 +130,6 @@
   let splashStartCommand = "";
   let splashEndCommand = "";
   let viewMode = "";
-  let theme = "tokyo-night-storm";
   let configFlakePath = "";
   let showAddFile = false;
   let fileTemplates: FileTemplate[] = [];
@@ -434,11 +443,6 @@
   }
 
   onMount(() => {
-    const syncTheme = () => {
-      themeName = document.documentElement.dataset.scheme ?? themeName;
-    };
-    syncTheme();
-    window.addEventListener("nix-web-gui:theme-change", syncTheme);
     window.addEventListener("keydown", onKeydown);
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("nix-web-gui:progress", onProgress);
@@ -455,21 +459,9 @@
         splashStartCommand = loaded.splash_start_command ?? "";
         splashEndCommand = loaded.splash_end_command ?? "";
         viewMode = loaded.view_mode ?? "";
-        if (loaded.theme) {
-          theme = loaded.theme;
-          themeName = loaded.theme;
-          applyTheme(loaded.theme);
-        }
       })
       .catch(() => {
         // Keep the defaults when config is unavailable.
-      });
-    rpc<{ engine: string }>("system.capabilities", {}, user.csrf)
-      .then((capabilities) => {
-        engine = capabilities.engine;
-      })
-      .catch((cause) => {
-        engine = cause instanceof Error ? cause.message : "unavailable";
       });
 
     getState()
@@ -492,7 +484,6 @@
       });
 
     return () => {
-      window.removeEventListener("nix-web-gui:theme-change", syncTheme);
       window.removeEventListener("keydown", onKeydown);
       window.removeEventListener("beforeunload", onBeforeUnload);
       window.removeEventListener("nix-web-gui:progress", onProgress);
@@ -676,6 +667,137 @@
     return check.state ?? "";
   }
 
+  const flakeLocationTypes = [
+    ["channel", "NixOS channel"],
+    ["registry", "Registry"],
+    ["github", "GitHub"],
+    ["gitlab", "GitLab"],
+    ["sourcehut", "SourceHut"],
+    ["git", "Git"],
+    ["mercurial", "Mercurial"],
+    ["path", "Path"],
+    ["tarball", "Tarball"],
+    ["file", "File"],
+  ] as const;
+
+  function openNixpkgsDialog() {
+    const input = flakeData?.nixpkgs ?? null;
+    const url = input?.url ?? "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgsDialog = true;
+    nixpkgsType = "github";
+    nixpkgsChannel = "nixos-unstable";
+    nixpkgsRegistry = "";
+    nixpkgsOwner = "";
+    nixpkgsRepo = "";
+    nixpkgsRef = "";
+    nixpkgsCommit = "";
+    nixpkgsHost = "";
+    nixpkgsUrlText = url;
+    nixpkgsDescription = input?.description ?? "";
+    const channel = /^github:NixOS\/nixpkgs\/([^/?]+)$/.exec(url);
+    const hosted =
+      /^(github|gitlab|sourcehut):(?:([^/]+)\/)?([^/]+)\/([^/?]+)(?:\?(.*))?$/.exec(url);
+    if (channel) {
+      nixpkgsType = "channel";
+      nixpkgsChannel = channel[1];
+    } else if (hosted) {
+      nixpkgsType = hosted[1];
+      nixpkgsHost = hosted[2] ?? "";
+      nixpkgsOwner = hosted[3];
+      nixpkgsRepo = hosted[4];
+      const params = new URLSearchParams(hosted[5] ?? "");
+      nixpkgsRef = params.get("ref") ?? "";
+      nixpkgsCommit = params.get("rev") ?? "";
+    }
+    void loadNixpkgsChannels();
+  }
+
+  async function loadNixpkgsChannels() {
+    try {
+      nixpkgsChannels = await rpc<string[]>("flake.channels", {}, user.csrf);
+    } catch {
+      nixpkgsChannels = [];
+    }
+  }
+
+  async function scanNixpkgsChannels() {
+    nixpkgsScanBusy = true;
+    try {
+      nixpkgsChannels = await rpc<string[]>(
+        "flake.suggest",
+        {
+          kind: "channels",
+          forge: "github",
+          query: "",
+          owner: "",
+          repo: "",
+          branch: "",
+        },
+        user.csrf,
+      );
+      status = `Discovered ${nixpkgsChannels.length} channels`;
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : "Cannot scan channels";
+    } finally {
+      nixpkgsScanBusy = false;
+    }
+  }
+
+  function nixpkgsUrlValue(): string {
+    switch (nixpkgsType) {
+      case "channel":
+        return `github:NixOS/nixpkgs/${nixpkgsChannel.trim()}`;
+      case "registry":
+        return nixpkgsRegistry.trim();
+      case "github":
+      case "gitlab":
+      case "sourcehut": {
+        const host = nixpkgsHost.trim();
+        const base = `${nixpkgsType}:${host ? `${host}/` : ""}${nixpkgsOwner.trim()}/${nixpkgsRepo.trim()}`;
+        const params = new URLSearchParams();
+        if (nixpkgsRef.trim()) params.set("ref", nixpkgsRef.trim());
+        if (nixpkgsCommit.trim()) params.set("rev", nixpkgsCommit.trim());
+        const query = params.toString();
+        return query ? `${base}?${query}` : base;
+      }
+      default:
+        return nixpkgsUrlText.trim();
+    }
+  }
+
+  async function saveNixpkgs(event: SubmitEvent) {
+    event.preventDefault();
+    const url = nixpkgsUrlValue();
+    if (!url) {
+      error = "A flake location is required";
+      return;
+    }
+    flakeBusy = true;
+    error = "";
+    try {
+      await rpc(
+        "flake.input.upsert",
+        {
+          name: "nixpkgs",
+          url,
+          flake: true,
+          submodules: false,
+          lfs: false,
+          follows: flakeData?.nixpkgs?.follows ?? {},
+          description: nixpkgsDescription.trim() || null,
+        },
+        user.csrf,
+      );
+      nixpkgsDialog = false;
+      status = "Saved nixpkgs";
+      await loadFlakeInputs();
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : "Cannot save nixpkgs";
+    } finally {
+      flakeBusy = false;
+    }
+  }
+
   async function openAddFile() {
     if (busy) return;
     if (!root) {
@@ -836,6 +958,7 @@
     showAddOption = false;
     structureTarget = null;
     insert = null;
+    nixpkgsDialog = false;
   }
 
   function onHiddenToggle() {
@@ -889,11 +1012,6 @@
       splashStartCommand = config.splash_start_command ?? "";
       splashEndCommand = config.splash_end_command ?? "";
       viewMode = config.view_mode ?? "";
-      if (config.theme) {
-        theme = config.theme;
-        themeName = config.theme;
-        applyTheme(config.theme);
-      }
       scrollContentTop();
     } catch (cause) {
       error = cause instanceof Error ? cause.message : "Cannot read config";
@@ -918,17 +1036,12 @@
         splash_start_command: splashStartCommand.trim() || null,
         splash_end_command: splashEndCommand.trim() || null,
         view_mode: viewMode.trim() || null,
-        theme: theme.trim() || null,
       };
       await rpc("config.set", next, user.csrf);
       config = next;
       liveApply = next.live_apply;
       autoGitSync = next.auto_git_sync;
       expandDetailsDefault = next.expand_details_by_default;
-      if (next.theme) {
-        themeName = next.theme;
-        applyTheme(next.theme);
-      }
       view = "settings";
       status = "Config saved";
     } catch (cause) {
@@ -2263,19 +2376,24 @@
       {/if}
     </div>
     <div class="topbar-actions">
-      {#if view === "settings" && !dialogOpen && pageMenus.length}
+      {#if !dialogOpen}
         <label class="inline">
           <input
             type="checkbox"
             bind:checked={showHidden}
             onchange={onHiddenToggle}
+            disabled={!pageMenus.length}
           />
           <span>Show hidden</span>
         </label>
-        <button class="ghost" onclick={reloadFromDisk}>Reload</button>
-        <button class="ghost" onclick={openEditor}>Edit file</button>
+        <button class="ghost" onclick={reloadFromDisk} disabled={!pageMenus.length}>
+          Reload
+        </button>
+        <button class="ghost" onclick={openEditor} disabled={!pageMenus.length}>
+          Edit file
+        </button>
         <button class="ghost" onclick={discard}>Discard</button>
-        <button class="ghost" onclick={preview}>Diff</button>
+        <button class="ghost" onclick={preview} disabled={!pageMenus.length}>Diff</button>
         <button
           class="ghost"
           onclick={saveAndRebuild}
@@ -2293,7 +2411,6 @@
           Working
         </span>
       {/if}
-      <span class="chip">{themeName}</span>
       <span class="chip muted">{user.username}</span>
       <button class="ghost" onclick={signOut}>Sign out</button>
     </div>
@@ -2450,25 +2567,109 @@
               >
                 Check
               </button>
-              <button
-                class="ghost"
-                onclick={() => updateInputs(["nixpkgs"])}
-                disabled={flakeBusy}
-              >
-                Refresh
-              </button>
-              <button
-                class="ghost"
-                onclick={() => flakeData?.nixpkgs && editInput(flakeData.nixpkgs)}
-              >
-                Edit
-              </button>
+              <button class="ghost" onclick={openNixpkgsDialog}>Configure</button>
             </div>
           </div>
         {:else}
           <p class="muted">No nixpkgs input declared.</p>
+          <div class="toolbar">
+            <span class="spacer"></span>
+            <button onclick={openNixpkgsDialog}>Add nixpkgs</button>
+          </div>
         {/if}
       </Panel>
+
+      {#if nixpkgsDialog}
+        <Panel
+          title={flakeData?.nixpkgs ? "Configure nixpkgs" : "Add nixpkgs"}
+          description="The URL is written to flake.nix. The lock file is not rewritten."
+        >
+          <form class="input-form" onsubmit={saveNixpkgs}>
+            <label>
+              <span>Flake location</span>
+              <select bind:value={nixpkgsType}>
+                {#each flakeLocationTypes as [value, label] (value)}
+                  <option {value}>{label}</option>
+                {/each}
+              </select>
+            </label>
+
+            {#if nixpkgsType === "channel"}
+              <label>
+                <span>Channel</span>
+                <input bind:value={nixpkgsChannel} list="nixpkgs-channels" />
+                <datalist id="nixpkgs-channels">
+                  {#each nixpkgsChannels as channel (channel)}
+                    <option value={channel}></option>
+                  {/each}
+                </datalist>
+              </label>
+              <div class="toolbar">
+                <span class="spacer"></span>
+                <button
+                  type="button"
+                  class="ghost"
+                  onclick={scanNixpkgsChannels}
+                  disabled={nixpkgsScanBusy}
+                >
+                  {nixpkgsScanBusy ? "Scanning..." : "Scan channels"}
+                </button>
+              </div>
+            {:else if nixpkgsType === "registry"}
+              <label>
+                <span>Registry id</span>
+                <input bind:value={nixpkgsRegistry} placeholder="nixpkgs" />
+              </label>
+            {:else if nixpkgsType === "github" || nixpkgsType === "gitlab" || nixpkgsType === "sourcehut"}
+              <label>
+                <span>Host</span>
+                <input bind:value={nixpkgsHost} placeholder="Optional self-hosted host" />
+              </label>
+              <label>
+                <span>Owner</span>
+                <input bind:value={nixpkgsOwner} placeholder="NixOS" />
+              </label>
+              <label>
+                <span>Repository</span>
+                <input bind:value={nixpkgsRepo} placeholder="nixpkgs" />
+              </label>
+              <label>
+                <span>Ref</span>
+                <input bind:value={nixpkgsRef} placeholder="nixos-unstable" />
+              </label>
+              <label>
+                <span>Commit</span>
+                <input bind:value={nixpkgsCommit} placeholder="Optional revision" />
+              </label>
+            {:else}
+              <label>
+                <span>URL</span>
+                <input
+                  bind:value={nixpkgsUrlText}
+                  placeholder={nixpkgsType === "path"
+                    ? "/home/user/nixpkgs"
+                    : "Flake location"}
+                />
+              </label>
+            {/if}
+
+            <label>
+              <span>Description</span>
+              <input bind:value={nixpkgsDescription} />
+            </label>
+            <p class="muted small mono">URL preview: {nixpkgsUrlValue() || "empty"}</p>
+            <div class="toolbar">
+              <span class="spacer"></span>
+              <button type="button" class="ghost" onclick={() => (nixpkgsDialog = false)}>
+                Cancel
+              </button>
+              <button type="submit" disabled={flakeBusy}>
+                {flakeBusy ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </form>
+        </Panel>
+      {/if}
 
       {#if flakeData?.missing?.length}
         <Panel
@@ -2686,18 +2887,6 @@
               <span>Splash end command</span>
               <input bind:value={splashEndCommand} placeholder="ojuny-login-splash-stop" />
             </label>
-            <div class="config-field">
-              <Control
-                descriptor={{ path: "theme", label: "Theme", widget: "theme" }}
-                value={theme}
-                onchange={(_path, value) => {
-                  theme = String(value);
-                  themeName = theme;
-                  if (config) config = { ...config, theme };
-                  applyTheme(theme);
-                }}
-              />
-            </div>
             <div class="toolbar">
               <span class="spacer"></span>
               <button type="button" class="ghost" onclick={() => (view = "settings")}>
@@ -3370,8 +3559,6 @@
       </div>
       <div class="right">
         <span class="chip muted">{dirty.size} staged</span>
-        <span class="chip muted">{engine}</span>
-        <span class="chip">{schemeById(themeName).name}</span>
       </div>
     </footer>
   {/if}

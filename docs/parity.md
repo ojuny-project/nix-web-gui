@@ -120,8 +120,9 @@ The `Test` column states the implementation status: `implemented`, `partial`, or
 - Live apply with a serial client queue, and Save & rebuild.
 - Config `flake_path` drives the initial open, opening a flake calls
   `config.remember`, and the config form exposes the path.
-- Base16 theme follow over SSE, theme search and swatches, plus a per-user theme
-  selector in the Configure panel. The default is `tokyo-night-storm`.
+- Base16 theme follow over SSE and theme search and swatches for scanned Nix
+  theme pages. The browser palette is driven by the server theme file, which
+  follows stylix; there is no per-user theme selector.
 
 ## Remaining differences
 

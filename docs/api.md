@@ -1044,8 +1044,7 @@ Response:
     "show_splash_on_reload": false,
     "splash_start_command": "ojuny-login-splash-start",
     "splash_end_command": "ojuny-login-splash-stop",
-    "view_mode": "list",
-    "theme": "tokyo-night-storm"
+    "view_mode": "list"
   }
 }
 ```
@@ -1078,8 +1077,7 @@ Request:
     "show_splash_on_reload": false,
     "splash_start_command": "ojuny-login-splash-start",
     "splash_end_command": "ojuny-login-splash-stop",
-    "view_mode": "list",
-    "theme": "tokyo-night-storm"
+    "view_mode": "list"
   }
 }
 ```

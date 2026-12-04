@@ -168,7 +168,8 @@
 
 <style>
   .terminal-page {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 0.6rem;
     height: 100%;
     min-height: 0;
@@ -182,8 +183,8 @@
   }
 
   .terminal-host {
-    min-height: 0;
-    height: 65vh;
+    flex: 1;
+    min-height: 12rem;
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 0.4rem;
