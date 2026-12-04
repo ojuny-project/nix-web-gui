@@ -29,6 +29,6 @@ let
   };
 in
 pkgs.runCommand "check-stylix-theme" { } ''
-  test "$(cat ${configuration.config.environment.etc."nix-web-gui/theme".text})" = "tokyo-night-storm"
+  test ${lib.escapeShellArg (lib.removeSuffix "\n" configuration.config.environment.etc."nix-web-gui/theme".text)} = ${lib.escapeShellArg "tokyo-night-storm"}
   touch $out
 ''
