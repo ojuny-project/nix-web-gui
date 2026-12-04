@@ -393,7 +393,9 @@ in
       hydra = self.hydraJobs.x86_64-linux;
     in
     check "flake-14-2" (
-      hydra.full.drvPath == hydra.checks.default.drvPath
+      hydra ? full
+      && lib.isDerivation hydra.full
+      && lib.any (package: package.drvPath == hydra.checks.default.drvPath) hydra.full.paths
       && !(hydra.checks ? hydra-jobs)
       && lib.all (name: builtins.hasAttr name hydra.checks) hydraCheckNames
     );

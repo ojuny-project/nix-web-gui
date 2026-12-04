@@ -205,7 +205,24 @@
       }
       // lib.optionalAttrs (system == "x86_64-linux") {
         hydraJobs = {
-          full = self.packages.${system}.default;
+          full =
+            let
+              packageOutputs = lib.filterAttrs (_: lib.isDerivation) self.packages.${system};
+              nixosOutputs = lib.mapAttrs (_: config: config.config.system.build.toplevel) (
+                lib.filterAttrs (
+                  _: config:
+                  let
+                    toplevel = config.config.system.build.toplevel or null;
+                  in
+                  toplevel != null && toplevel.system == "x86_64-linux"
+                ) (self.nixosConfigurations or { })
+              );
+              outputs = lib.mapAttrsToList (name: path: { inherit name path; }) (packageOutputs // nixosOutputs);
+            in
+            (pkgs.linkFarm "nix-web-gui-full" outputs)
+            // {
+              paths = builtins.map (output: output.path) outputs;
+            };
           checks = builtins.removeAttrs self.checks.${system} [ "hydra-jobs" ];
         };
       }
