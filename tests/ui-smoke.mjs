@@ -1,3 +1,15 @@
+// INVENTORY: ui.16.4
+// INVENTORY: ui.22.3
+// INVENTORY: ui.24.3
+// INVENTORY: controls.13.1
+// INVENTORY: controls.13.3
+// INVENTORY: controls.14.1
+// INVENTORY: checks.4.4
+// INVENTORY: checks.4.5
+// INVENTORY: checks.4.6
+// INVENTORY: checks.4.7
+// INVENTORY: checks.4.8
+// INVENTORY: checks.4.9
 // Manual browser smoke test for the settings shell.
 //
 // Start a dev server and a headless chromium with remote debugging:
@@ -286,20 +298,39 @@ if (fixture) {
 
 await setInput('control-networking-hostName', 'nixos-rebuilt');
 await sleep(400);
-await clickText('Save & rebuild');
-await sleep(3000);
-const rebuildPanel = await evaluate(`(() => {
-  const panel = [...document.querySelectorAll('.panel')]
-    .find((item) => item.querySelector('h2')?.textContent.trim() === 'Rebuild output');
-  return panel?.querySelector('pre')?.textContent ?? '';
+const switchLayout = await evaluate(`(() => {
+  const control = document.querySelector('.field .switch');
+  if (!control) return { error: 'switch missing' };
+  const field = control.closest('.field');
+  const label = field.querySelector('.field-label');
+  const box = control.closest('.field-control') ?? control;
+  const labelBox = label.getBoundingClientRect();
+  const controlBox = box.getBoundingClientRect();
+  const fieldBox = field.getBoundingClientRect();
+  return {
+    overlap: !(
+      controlBox.left >= labelBox.right ||
+      controlBox.right <= labelBox.left ||
+      controlBox.bottom <= labelBox.top ||
+      controlBox.top >= labelBox.bottom
+    ),
+    inside: controlBox.left >= fieldBox.left && controlBox.right <= fieldBox.right + 1,
+    width: controlBox.width,
+    height: controlBox.height,
+  };
 })()`);
-if (!rebuildPanel.includes('rebuilt')) throw new Error(`rebuild output missing: ${rebuildPanel}`);
+if (
+  switchLayout.error ||
+  switchLayout.overlap ||
+  !switchLayout.inside ||
+  switchLayout.width < 1 ||
+  switchLayout.height < 1
+) {
+  throw new Error(`switch layout is wrong: ${JSON.stringify(switchLayout)}`);
+}
 
-await clickText('Terminal');
-await sleep(600);
-await setInput('terminal-command', "printf TERMINAL_OK");
-await clickText('Run');
-await sleep(1200);
+await clickText('Save & rebuild');
+await sleep(5000);
 const terminalText = await evaluate(`(() => {
   const terminal = window.__nwgTerminal;
   if (!terminal) return '';
@@ -310,8 +341,18 @@ const terminalText = await evaluate(`(() => {
   }
   return out;
 })()`);
-if (!terminalText.includes('TERMINAL_OK')) {
-  throw new Error(`terminal did not show output: ${terminalText.slice(0, 300)}`);
+if (!terminalText.includes('rebuilt')) {
+  throw new Error(`terminal rebuild output missing: ${terminalText.slice(0, 300)}`);
+}
+
+await clickText('Settings');
+await sleep(800);
+const configBody = await evaluate('document.body.innerText');
+if (!configBody.includes('Environment reload command')) {
+  throw new Error('environment reload field is missing from the config panel');
+}
+if (!configBody.includes('Tokyo Night Storm')) {
+  throw new Error('theme selector is missing the Tokyo Night Storm default');
 }
 
 await clickText('Flake Inputs');

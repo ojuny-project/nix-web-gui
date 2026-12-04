@@ -65,6 +65,15 @@
   /* @option widget = "switch"; label = "Show extra"; */
   services.showExtra = false;
 
+  /* @option widget = "switch"; label = "Detailed switch"; description = "Switch with a description"; */
+  services.detailedSwitch = false;
+
+  /* @option widget = "submodule"; label = "Nested options"; */
+  services.nested = {
+    /* @option widget = "switch"; label = "Nested switch"; description = "Nested switch with a description"; */
+    enabled = true;
+  };
+
   /* @option widget = "text"; label = "Conditional value"; visibleWhen.path = "config.services.showExtra"; visibleWhen.equals = true; */
   services.conditional = "hidden";
 

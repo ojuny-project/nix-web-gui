@@ -60,18 +60,28 @@
         };
 
         checks = {
+          # INVENTORY: flake.5.1
           default = self.packages.${system}.default;
           minimal = self.packages.${system}.nix-web-gui-minimal;
+          # INVENTORY: flake.5.2
           boundaries = pkgs.runCommand "check-boundaries" { } ''
             cd ${self}
             ${pkgs.bash}/bin/bash tests/check-boundaries.sh
             touch $out
           '';
+          # INVENTORY: checks.3.1
+          # INVENTORY: flake.5.3
           minimal-flag = pkgs.runCommand "check-minimal-flag" { } ''
             grep -Rq "This Ojuny widget is not available in the minimal build." \
               ${self.packages.${system}.nix-web-gui-minimal}/share/nix-web-gui/dist
             touch $out
           '';
+          # INVENTORY: checks.3.2
+          # INVENTORY: checks.3.3
+          # INVENTORY: flake.5.4
+          # INVENTORY: checks.3.4
+          # INVENTORY: checks.3.5
+          # INVENTORY: checks.3.6
           minimal-renderer = pkgs.runCommand "check-minimal-renderer" { } ''
             default_dist=${self.packages.${system}.default}/share/nix-web-gui/dist
             dist=${self.packages.${system}.nix-web-gui-minimal}/share/nix-web-gui/dist
@@ -89,27 +99,76 @@
             fi
             touch $out
           '';
+          # INVENTORY: flake.5.5
           parity = pkgs.runCommand "check-parity" { } ''
             cd ${self}
             ${pkgs.bash}/bin/bash tests/check-parity.sh .
             touch $out
           '';
-        } // lib.optionalAttrs (system == "x86_64-linux") {
+        }
+        // (import ./tests/inventory-checks.nix {
+          inherit
+            self
+            pkgs
+            lib
+            nixpkgs
+            system
+            ;
+        })
+        // (import ./tests/inventory-module-checks.nix {
+          inherit
+            self
+            pkgs
+            lib
+            nixpkgs
+            ;
+        })
+        // lib.optionalAttrs (system == "x86_64-linux") {
           nixos-test-auth = import ./tests/nixos-test-auth.nix {
             inherit self pkgs system;
           };
-          ui-smoke = pkgs.runCommand "check-ui-smoke" {
-            nativeBuildInputs = [ pkgs.curl ];
-            FONTCONFIG_FILE = "${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}";
-          } ''
-            ${pkgs.bash}/bin/bash ${self}/tests/ui-check.sh \
-              ${self.packages.${system}.default} \
-              ${pkgs.chromium} \
-              ${pkgs.nodejs} \
-              ${self}/tests/fixtures/ui-flake \
-              ${self}/tests/ui-smoke.mjs
-            touch $out
-          '';
+          nixos-test-auth-config = import ./tests/nixos-test-auth-config.nix {
+            inherit self pkgs system;
+          };
+          nixos-test-secureboot = import ./tests/nixos-test-secureboot.nix {
+            inherit self pkgs system;
+          };
+          ui-smoke =
+            pkgs.runCommand "check-ui-smoke"
+              {
+                nativeBuildInputs = [ pkgs.curl ];
+                FONTCONFIG_FILE = "${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}";
+              }
+              ''
+                ${pkgs.bash}/bin/bash ${self}/tests/ui-check.sh \
+                  ${self.packages.${system}.default} \
+                  ${pkgs.chromium} \
+                  ${pkgs.nodejs} \
+                  ${self}/tests/fixtures/ui-flake \
+                  ${self}/tests/ui-smoke.mjs
+                touch $out
+              '';
+          ui-smoke-editor =
+            pkgs.runCommand "check-ui-smoke-editor"
+              {
+                nativeBuildInputs = [ pkgs.curl ];
+                FONTCONFIG_FILE = "${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}";
+              }
+              ''
+                ${pkgs.bash}/bin/bash ${self}/tests/ui-check.sh \
+                  ${self.packages.${system}.default} \
+                  ${pkgs.chromium} \
+                  ${pkgs.nodejs} \
+                  ${self}/tests/fixtures/ui-flake \
+                  ${self}/tests/ui-smoke-editor.mjs
+                touch $out
+              '';
+          hydra-jobs =
+            assert self.hydraJobs ? x86_64-linux;
+            assert self.hydraJobs.x86_64-linux ? full;
+            pkgs.runCommand "check-hydra-jobs" { } ''
+              touch $out
+            '';
         };
 
         devShells.default = pkgs.mkShell {
@@ -142,6 +201,12 @@
           RUST_SRC_PATH = pkgs.rustPlatform.rustLibSrc;
           LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
           BINDGEN_EXTRA_CLANG_ARGS = "-I${pkgs.lib.getDev pkgs.pam}/include -I${pkgs.glibc.dev}/include";
+        };
+      }
+      // lib.optionalAttrs (system == "x86_64-linux") {
+        hydraJobs = {
+          full = self.packages.${system}.default;
+          checks = builtins.removeAttrs self.checks.${system} [ "hydra-jobs" ];
         };
       }
     )

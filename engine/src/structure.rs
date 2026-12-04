@@ -151,7 +151,8 @@ fn is_identifier(text: &str) -> bool {
     if !(first.is_ascii_alphabetic() || first == '_') {
         return false;
     }
-    characters.all(|character| character.is_ascii_alphanumeric() || character == '_' || character == '-')
+    characters
+        .all(|character| character.is_ascii_alphanumeric() || character == '_' || character == '-')
 }
 
 /// Outputs reported by the compositor, used to prefill the add-monitor row.
@@ -182,12 +183,16 @@ mod tests {
 
     #[test]
     fn builds_users_and_keybind_templates() {
-        assert!(child_template(WidgetKind::Users, "", None, None, &OptionSpec::default())
-            .unwrap()
-            .contains("isNormalUser = true"));
-        assert!(child_template(WidgetKind::Keybinds, "", None, None, &OptionSpec::default())
-            .unwrap()
-            .contains("modifier = [ ]"));
+        assert!(
+            child_template(WidgetKind::Users, "", None, None, &OptionSpec::default())
+                .unwrap()
+                .contains("isNormalUser = true")
+        );
+        assert!(
+            child_template(WidgetKind::Keybinds, "", None, None, &OptionSpec::default())
+                .unwrap()
+                .contains("modifier = [ ]")
+        );
     }
 
     #[test]

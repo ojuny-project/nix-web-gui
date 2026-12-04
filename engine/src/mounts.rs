@@ -91,17 +91,18 @@ pub fn candidates() -> Value {
         })
         .collect();
 
-    let unformatted: Vec<Value> = nix_settings_gui::mounts::detect::unformatted_partitions(&devices)
-        .into_iter()
-        .map(|part| {
-            json!({
-                "name": part.name,
-                "path": part.path,
-                "size": part.size,
-                "model": part.model,
+    let unformatted: Vec<Value> =
+        nix_settings_gui::mounts::detect::unformatted_partitions(&devices)
+            .into_iter()
+            .map(|part| {
+                json!({
+                    "name": part.name,
+                    "path": part.path,
+                    "size": part.size,
+                    "model": part.model,
+                })
             })
-        })
-        .collect();
+            .collect();
 
     json!({
         "partitions": partitions,

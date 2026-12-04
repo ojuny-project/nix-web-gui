@@ -192,13 +192,13 @@ Progress notes carry a `job` and one line of text:
 - `apply` emits one line per command output line.
 - `secureboot-rebuild` emits one line per rebuild output line.
 - `flake.update.check` emits one line per input and can be cancelled.
-- `rebuild.run` emits one line per output line and can be cancelled.
 
-The shell shows stage and update lines in the status bar, appends rebuild lines
-to the Rebuild output panel, and appends Secure Boot rebuild lines to the
-Secure Boot panel. Cancel sends `job.cancel`, which terminates the session
-worker and reopens the session. The same cancel path applies to scan, save, and
-apply while they run in a worker; the in-process dev engine cannot cancel.
+The shell shows stage and update lines in the status bar and appends Secure Boot
+rebuild lines to the Secure Boot panel. Save & rebuild opens its command in the
+interactive Terminal page instead of streaming into a panel. Cancel sends
+`job.cancel`, which terminates the session worker and reopens the session. The
+same cancel path applies to scan, save, and apply while they run in a worker;
+the in-process dev engine cannot cancel.
 
 In-process development mode has no worker process, so `job.cancel` reports that
 there is no running job.
@@ -216,19 +216,21 @@ metadata.
 ## Apply and rebuild privileges
 
 `apply.run` executes as the signed-in account, inside that account's worker, and
-inherits the account's sudo configuration. `rebuild.run` can also run there, but
-accepts an optional device password and feeds it to `sudo -S` when the configured
-command uses `sudo`.
+inherits the account's sudo configuration. The browser rebuild path uses
+`rebuild.command` and runs in the interactive Terminal page, so sudo prompts
+there. `rebuild.run` remains for CLI clients and accepts an optional device
+password that it feeds to `sudo -S`.
 
 - `apply.run` has no password re-entry.
-- `rebuild.run` has the optional `sudo -S` input path.
+- `rebuild.command` never collects a password in the browser.
+- `rebuild.run` keeps the optional `sudo -S` input path for CLI clients.
 - There is no general root helper and no arbitrary root command.
-- `rebuild_command` and each `applyCommand` are shell strings run with
-  `sh -lc` in the flake root.
+- `rebuild_command` and each `applyCommand` are shell strings run in the flake
+  root.
 - `terminal_command` is stored in
   `$HOME/.config/nix-settings-gui/config.json` and is not used by the web
   rebuild path.
-- Rebuild output streams to the page and is also returned in the JSON result.
+- Rebuild output appears in the interactive terminal.
 
 ## Auth hardening
 
@@ -268,9 +270,9 @@ The remaining limits are about feedback, not reachability:
   sends one line per written file; apply sends one command line per output line;
   `job.cancel` terminates the worker for any of them;
 - the config panel no longer shows `terminal_command`; that setting is for the
-  desktop terminal launcher. The Terminal page runs an explicit command through
-  a PTY as the signed-in account, so it is a command runner rather than a
-  persistent shell.
+  desktop terminal launcher. The Terminal page runs an interactive login shell
+  through a PTY as the signed-in account, so `cd`, `export`, `sudo` and
+  full-screen programs work for the whole session.
 
 ## Minimal variant behaviour
 

@@ -86,10 +86,8 @@
   let error = "";
   let diff = "";
   let showDiff = false;
-  let rebuildOutput = "";
-  let rebuildRunning = false;
   let cancelRequested = false;
-  let themeName = "everforest-dark-hard";
+  let themeName = "tokyo-night-storm";
   let engine = "loading";
   let insert: { menuFile: string; marker: ScanInsert; snippet: ScanSnippet } | null =
     null;
@@ -117,6 +115,12 @@
   let rebuildCommand = "";
   let terminalCommand = "";
   let terminalRequest = "";
+  let environmentReloadCommand = "";
+  let showSplashOnReload = false;
+  let splashStartCommand = "";
+  let splashEndCommand = "";
+  let viewMode = "";
+  let theme = "tokyo-night-storm";
   let configFlakePath = "";
   let showAddFile = false;
   let fileTemplates: FileTemplate[] = [];
@@ -446,6 +450,16 @@
         liveApply = loaded.live_apply;
         autoGitSync = loaded.auto_git_sync;
         expandDetailsDefault = loaded.expand_details_by_default;
+        environmentReloadCommand = loaded.environment_reload_command ?? "";
+        showSplashOnReload = loaded.show_splash_on_reload;
+        splashStartCommand = loaded.splash_start_command ?? "";
+        splashEndCommand = loaded.splash_end_command ?? "";
+        viewMode = loaded.view_mode ?? "";
+        if (loaded.theme) {
+          theme = loaded.theme;
+          themeName = loaded.theme;
+          applyTheme(loaded.theme);
+        }
       })
       .catch(() => {
         // Keep the defaults when config is unavailable.
@@ -502,12 +516,6 @@
       status = detail.params.line ?? detail.params.job;
       return;
     }
-    if (detail?.params?.job !== "rebuild") return;
-    const next = [...rebuildOutput.split("\n"), detail.params.line ?? ""]
-      .filter((line, index, lines) => line !== "" || index === lines.length - 1)
-      .slice(-500);
-    rebuildOutput = next.join("\n");
-    status = "Rebuilding...";
   }
 
   function onBeforeUnload(event: BeforeUnloadEvent) {
@@ -876,6 +884,16 @@
       rebuildCommand = config.rebuild_command ?? "";
       terminalCommand = config.terminal_command ?? "";
       configFlakePath = config.flake_path ?? "";
+      environmentReloadCommand = config.environment_reload_command ?? "";
+      showSplashOnReload = config.show_splash_on_reload;
+      splashStartCommand = config.splash_start_command ?? "";
+      splashEndCommand = config.splash_end_command ?? "";
+      viewMode = config.view_mode ?? "";
+      if (config.theme) {
+        theme = config.theme;
+        themeName = config.theme;
+        applyTheme(config.theme);
+      }
       scrollContentTop();
     } catch (cause) {
       error = cause instanceof Error ? cause.message : "Cannot read config";
@@ -895,12 +913,22 @@
         flake_path: configFlakePath.trim() || null,
         rebuild_command: rebuildCommand.trim() || null,
         terminal_command: terminalCommand.trim() || null,
+        environment_reload_command: environmentReloadCommand.trim() || null,
+        show_splash_on_reload: showSplashOnReload,
+        splash_start_command: splashStartCommand.trim() || null,
+        splash_end_command: splashEndCommand.trim() || null,
+        view_mode: viewMode.trim() || null,
+        theme: theme.trim() || null,
       };
       await rpc("config.set", next, user.csrf);
       config = next;
       liveApply = next.live_apply;
       autoGitSync = next.auto_git_sync;
       expandDetailsDefault = next.expand_details_by_default;
+      if (next.theme) {
+        themeName = next.theme;
+        applyTheme(next.theme);
+      }
       view = "settings";
       status = "Config saved";
     } catch (cause) {
@@ -2157,29 +2185,19 @@
   async function saveAndRebuild() {
     if (!(await save())) return;
     busy = true;
-    rebuildRunning = true;
-    cancelRequested = false;
     error = "";
-    status = "Rebuilding...";
-    const password =
-      prompt("Sudo password for the rebuild (leave empty if not needed)") ?? "";
     try {
-      const result = await rpc<{ output: string }>(
-        "rebuild.run",
-        { password },
+      const result = await rpc<{ command: string }>(
+        "rebuild.command",
+        {},
         user.csrf,
       );
-      rebuildOutput = result.output.trim();
-      status = "Rebuild finished";
+      openTerminalWith(result.command);
+      status = "Rebuild started in the terminal";
     } catch (cause) {
-      if (!cancelRequested) {
-        error = cause instanceof Error ? cause.message : "Rebuild failed";
-      } else {
-        await reopenAfterCancel("Rebuild cancelled; the session was reopened");
-      }
+      error = cause instanceof Error ? cause.message : "Cannot start the rebuild";
     } finally {
       busy = false;
-      rebuildRunning = false;
     }
   }
 
@@ -2258,17 +2276,13 @@
         <button class="ghost" onclick={openEditor}>Edit file</button>
         <button class="ghost" onclick={discard}>Discard</button>
         <button class="ghost" onclick={preview}>Diff</button>
-        {#if rebuildRunning}
-          <button class="ghost" onclick={cancelJob}>Cancel</button>
-        {:else}
-          <button
-            class="ghost"
-            onclick={saveAndRebuild}
-            disabled={busy || dirty.size === 0}
-          >
-            Save &amp; rebuild
-          </button>
-        {/if}
+        <button
+          class="ghost"
+          onclick={saveAndRebuild}
+          disabled={busy || dirty.size === 0}
+        >
+          Save &amp; rebuild
+        </button>
         <button onclick={save} disabled={busy || dirty.size === 0}>
           {busy ? "Saving..." : "Save"}
         </button>
@@ -2642,7 +2656,7 @@
             </label>
             <label>
               <span>Rebuild command</span>
-              <input bind:value={rebuildCommand} placeholder="sudo nixos-rebuild switch --flake .#host" />
+              <input bind:value={rebuildCommand} placeholder="ojuny rebuild" />
             </label>
             <label class="inline">
               <input type="checkbox" bind:checked={config.live_apply} />
@@ -2656,14 +2670,34 @@
               <input type="checkbox" bind:checked={config.expand_details_by_default} />
               <span>Expand setting details</span>
             </label>
-            <label class="inline">
-              <input type="checkbox" bind:checked={config.reload_mango_on_rebuild} />
-              <span>Reload mango after rebuild</span>
+            <label>
+              <span>Environment reload command</span>
+              <input bind:value={environmentReloadCommand} placeholder="mmsg dispatch reload_config" />
             </label>
             <label class="inline">
-              <input type="checkbox" bind:checked={config.reload_dms_on_rebuild} />
-              <span>Reload DMS after rebuild</span>
+              <input type="checkbox" bind:checked={showSplashOnReload} />
+              <span>Show splash on reload</span>
             </label>
+            <label>
+              <span>Splash start command</span>
+              <input bind:value={splashStartCommand} placeholder="ojuny-login-splash-start" />
+            </label>
+            <label>
+              <span>Splash end command</span>
+              <input bind:value={splashEndCommand} placeholder="ojuny-login-splash-stop" />
+            </label>
+            <div class="config-field">
+              <Control
+                descriptor={{ path: "theme", label: "Theme", widget: "theme" }}
+                value={theme}
+                onchange={(_path, value) => {
+                  theme = String(value);
+                  themeName = theme;
+                  if (config) config = { ...config, theme };
+                  applyTheme(theme);
+                }}
+              />
+            </div>
             <div class="toolbar">
               <span class="spacer"></span>
               <button type="button" class="ghost" onclick={() => (view = "settings")}>
@@ -3326,11 +3360,6 @@
         </Panel>
       {/if}
 
-      {#if rebuildOutput}
-        <Panel title="Rebuild output" description="Captured when the command finished.">
-          <pre class="diff">{rebuildOutput}</pre>
-        </Panel>
-      {/if}
     {/if}
   </main>
 

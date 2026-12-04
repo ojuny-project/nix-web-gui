@@ -9,7 +9,7 @@ buildNpmPackage {
   version = "0.1.0";
   src = ../frontend;
 
-  npmDepsHash = "sha256-6QjCb+hfvzTwVDp2YcPeauD8z/OHDc7szfmCwuOSRMk=";
+  npmDepsHash = "sha256-3EQG5iStJevowAUnE93Bs43WvAQ5n0YzfqbVA98sJbY=";
   npmBuildScript = "build";
   nativeBuildInputs = [ nodejs ];
 

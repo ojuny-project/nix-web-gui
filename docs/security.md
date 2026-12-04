@@ -132,10 +132,11 @@ Lanzaboote assignments into the module that owns the Secure Boot toggle and
 refuses a path outside the configuration root.
 
 Secure Boot setup, rebuild, and reboot require the device password and verify it
-through PAM in the root parent. `rebuild.run` can feed an optional password to
-`sudo -S` when the configured command uses sudo. `apply.run` runs as the
-signed-in account and follows its sudo policy. There is no general root helper
-and no arbitrary root command.
+through PAM in the root parent. The browser rebuild path uses `rebuild.command`
+and runs in the interactive terminal, so sudo prompts there. `rebuild.run` still
+accepts an optional password for CLI clients. `apply.run` runs as the signed-in
+account and follows its sudo policy. There is no general root helper and no
+arbitrary root command.
 
 ## PAM
 
@@ -173,11 +174,17 @@ descent to the scanner. The enforcement test is
 `limitations` fixture. `docs/parity.md` calls the policy gate
 `gate-limitation-no-list-descent`.
 
-## Terminal
+## Terminal and LSP
 
 `GET /api/terminal` upgrades to a WebSocket only with a valid session cookie and
-an allowed Origin. The PTY is started after the root parent drops to the
-authenticated device account, using the same uid, gid, groups, HOME, and XDG
-environment as a settings worker. Commands are not run as root. A command that
-needs root must use the account's `sudo` policy and prompt inside the terminal.
-Closing the socket kills the command.
+an allowed Origin. The PTY starts an interactive login shell after the root
+parent drops to the authenticated device account, using the same uid, gid,
+groups, HOME, and XDG environment as a settings worker. The shell is not root. A
+command that needs root must use the account's `sudo` policy and prompt inside
+the terminal. Closing the socket kills the shell.
+
+`GET /api/lsp` uses the same session and Origin checks. It starts one `nixd` per
+editor socket as the signed-in account, with the same uid, gid, groups, HOME and
+XDG environment. The process is killed when the socket closes. A persistent shell
+and a language server are broader surfaces than a one-shot command, so the
+session cookie and Origin checks are mandatory.

@@ -347,10 +347,16 @@ export type WebConfig = {
   rebuild_command: string | null;
   recent_flake_paths: string[];
   live_apply: boolean;
-  reload_mango_on_rebuild: boolean;
-  reload_dms_on_rebuild: boolean;
+  reload_mango_on_rebuild?: boolean;
+  reload_dms_on_rebuild?: boolean;
   expand_details_by_default: boolean;
   auto_git_sync: boolean;
+  environment_reload_command: string | null;
+  show_splash_on_reload: boolean;
+  splash_start_command: string | null;
+  splash_end_command: string | null;
+  view_mode: string | null;
+  theme: string | null;
 };
 
 export type StyleEntry = {

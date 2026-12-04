@@ -98,6 +98,8 @@ fn random_token() -> String {
 mod tests {
     use super::*;
 
+    // INVENTORY: auth.5.4
+    // INVENTORY: auth.7.1
     #[test]
     fn creates_and_removes_a_session() {
         let store = SessionStore::default();
@@ -108,6 +110,7 @@ mod tests {
         assert!(store.get(&id).is_none());
     }
 
+    // INVENTORY: auth.7.4
     #[test]
     fn rejects_expired_sessions() {
         let store = SessionStore::default();
@@ -116,6 +119,8 @@ mod tests {
         assert!(store.get(&id).is_none());
     }
 
+    // INVENTORY: auth.6.1
+    // INVENTORY: auth.6.2
     #[test]
     fn caps_the_number_of_active_sessions() {
         let store = SessionStore::default();
@@ -125,5 +130,110 @@ mod tests {
         assert!(store.get(&first).is_none());
         assert!(store.get(&second).is_some());
         assert!(store.get(&third).is_some());
+    }
+
+    // INVENTORY: auth.5.1
+    #[test]
+    fn create_returns_hex_ids() {
+        let store = SessionStore::default();
+        let (id, csrf) = store.create("alice", Duration::from_secs(60), 8);
+        assert_eq!(id.len(), 64);
+        assert_eq!(csrf.len(), 64);
+        assert!(id.chars().all(|character| character.is_ascii_hexdigit()));
+        assert!(csrf.chars().all(|character| character.is_ascii_hexdigit()));
+        assert_ne!(id, csrf);
+    }
+
+    // INVENTORY: auth.5.2
+    #[test]
+    fn get_returns_the_expiry() {
+        let store = SessionStore::default();
+        let now = Instant::now();
+        let (id, csrf) = store.create("alice", Duration::from_secs(60), 8);
+        let session = store.get(&id).unwrap();
+        assert_eq!(session.username, "alice");
+        assert_eq!(session.csrf, csrf);
+        assert!(session.expires > now + Duration::from_secs(59));
+        assert!(session.expires <= now + Duration::from_secs(61));
+    }
+
+    // INVENTORY: auth.5.3
+    // INVENTORY: auth.9.1
+    #[test]
+    fn expired_lookup_removes_the_entry() {
+        let store = SessionStore::default();
+        let _live = store.create("live", Duration::from_secs(60), 8).0;
+        let (expired, _) = store.create("expired", Duration::from_secs(0), 8);
+        std::thread::sleep(Duration::from_millis(1));
+        let before = store.ids().len();
+        assert!(store.get(&expired).is_none());
+        assert_eq!(store.ids().len(), before - 1);
+        assert_eq!(store.ids().len(), 1);
+    }
+
+    // INVENTORY: auth.5.5
+    #[test]
+    fn csrf_is_false_for_an_unknown_session() {
+        assert!(!SessionStore::default().validate_csrf("missing", "anything"));
+    }
+
+    // INVENTORY: auth.6.3
+    #[test]
+    fn max_sessions_zero_means_one() {
+        let store = SessionStore::default();
+        let first = store.create("alice", Duration::from_secs(60), 0).0;
+        let second = store.create("alice", Duration::from_secs(61), 0).0;
+        assert_eq!(store.ids().len(), 1);
+        assert!(store.get(&first).is_none());
+        assert!(store.get(&second).is_some());
+    }
+
+    // INVENTORY: auth.6.4
+    #[test]
+    fn never_exceeds_the_cap() {
+        for cap in [1usize, 2, 5] {
+            let store = SessionStore::default();
+            let mut ids = Vec::new();
+            for index in 0..cap + 3 {
+                ids.push(
+                    store
+                        .create("alice", Duration::from_secs(60 + index as u64), cap)
+                        .0,
+                );
+                assert!(store.ids().len() <= cap);
+            }
+            assert!(store.get(&ids[0]).is_none());
+            assert!(store.get(ids.last().unwrap()).is_some());
+        }
+    }
+
+    // INVENTORY: auth.7.2
+    #[test]
+    fn csrf_rejects_a_different_token() {
+        let store = SessionStore::default();
+        let (id, _) = store.create("alice", Duration::from_secs(60), 8);
+        assert!(!store.validate_csrf(&id, "deadbeef"));
+    }
+
+    // INVENTORY: auth.7.3
+    #[test]
+    fn csrf_rejects_a_missing_token() {
+        let store = SessionStore::default();
+        let (id, _) = store.create("alice", Duration::from_secs(60), 8);
+        assert!(!store.validate_csrf(&id, ""));
+    }
+
+    // INVENTORY: auth.9.2
+    #[test]
+    fn purge_expired_keeps_live_sessions() {
+        let store = SessionStore::default();
+        let live_early = store.create("one", Duration::from_secs(60), 8).0;
+        let expired = store.create("two", Duration::from_secs(0), 8).0;
+        let live_late = store.create("three", Duration::from_secs(120), 8).0;
+        std::thread::sleep(Duration::from_millis(1));
+        store.purge_expired();
+        assert!(!store.ids().contains(&expired));
+        assert!(store.ids().contains(&live_early));
+        assert!(store.ids().contains(&live_late));
     }
 }

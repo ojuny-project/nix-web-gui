@@ -219,20 +219,20 @@ client apply queue runs one command at a time.
 ## Save and rebuild
 
 `Ctrl+S` or `Cmd+S` saves. `Ctrl+Shift+S` or `Cmd+Shift+S` saves and then calls
-`rebuild.run`. The top-bar Save & rebuild button starts it after a successful
-save. Output lines stream into the Rebuild output panel, and Cancel is available
-while the command runs.
+`rebuild.command`. The top-bar Save & rebuild button does the same after a
+successful save. The command opens in the interactive Terminal page, where
+`sudo` can prompt normally. There is no password popup and no captured rebuild
+output panel.
 
-`rebuild.run` runs `rebuild_command` from the shared config in the flake root,
-appending `mmsg dispatch reload_config` and `dms kill && mmsg dispatch spawn_shell,dms run`
-when the matching reload options are set. The command runs as the signed-in
-account, so the account's sudo configuration applies. An optional device password
-is fed to `sudo -S` when the command uses sudo. The `terminal_command` config
-field is ignored by the web path.
+`rebuild.command` reads `rebuild_command` (default `ojuny rebuild`) from the
+shared config. After a successful exit it runs `environment_reload_command`,
+optionally surrounded by the splash start and end commands described in the
+config table. A failed rebuild does not run the reload.
 
-Scan, save, apply, rebuild, Secure Boot rebuild, and update checks stream
-progress lines to the status bar or their panel. `job.cancel` terminates the
-worker for a running job; the in-process dev engine cannot cancel.
+Scan, save, apply, Secure Boot rebuild, and update checks stream progress lines
+to the status bar or their panel. Rebuild opens in the interactive terminal
+instead. `job.cancel` terminates the worker for a running job; the in-process dev
+engine cannot cancel.
 
 ## Add file
 
@@ -250,10 +250,13 @@ The sidebar `Add file` button opens the panel.
 
 ## File editor
 
-`Edit file` in the top bar opens the current menu file in a raw editor. It calls
-`file.read`, highlights Nix syntax, shows line numbers, and writes through
-`file.write`. Saving reloads the session and rescans the page. Only `.nix` files
-inside the flake root are readable or writable.
+`Edit file` in the top bar opens the current menu file in a CodeMirror editor
+with a Nix language mode, line numbers, search, undo, and bracket matching. It
+calls `file.read`, and `file.format` runs `nixfmt` with a parse check. The editor
+also connects to `/api/lsp`, which runs `nixd` as the signed-in account for
+diagnostics, completion and formatting. Saving calls `file.write`, reloads the
+session and rescans the page. Only `.nix` files inside the flake root are
+readable or writable.
 
 ## Add option
 
@@ -327,22 +330,17 @@ sudo authenticates in the terminal, so the settings process never holds root.
 ## Terminal
 
 The sidebar `Terminal` page opens an xterm.js terminal connected to
-`/api/terminal`. Enter a command and press Enter. The server runs it with
-`sh -lc` under a PTY as the signed-in device account and streams the raw output
-back, including full-screen programs such as `cfdisk` or `htop`. Keyboard input
-is forwarded to the command.
+`/api/terminal`. It starts an interactive login shell for the signed-in device
+account, under a PTY. There is no command box: type directly in the terminal.
+`cd`, `export`, `sudo` and full-screen programs such as `cfdisk` or `htop` work
+for the whole session.
 
-Use `sudo` when the command needs root, for example:
+`Open cfdisk` and `Apply filesystem` open the terminal with the command already
+typed, then leave the shell running after it exits.
 
-```sh
-sudo cfdisk /dev/nvme0n1
-```
-
-This is a command terminal, not a persistent shell. Closing the page or pressing
-Stop terminates the command. Commands run in the open flake directory, or the
-account home directory when no flake is open. In production the server parent
-drops to the session account before starting the PTY; it never starts a root
-shell.
+Use `sudo` when a command needs root. The server parent drops to the session
+account before starting the PTY; it never starts a root shell. Closing the page
+terminates the shell.
 
 ## Media picker
 
@@ -402,12 +400,16 @@ The `Configure` panel edits the shared desktop config file at
 | Field | Effect |
 |---|---|
 | Flake path | `flake_path`, the initial open and the first recent path |
-| Rebuild command | Command run by `rebuild.run` |
+| Rebuild command | Command opened in the Terminal page by Save & rebuild |
+| Environment reload command | `environment_reload_command`, run after a successful rebuild |
+| Show splash on reload | `show_splash_on_reload` |
+| Splash start command | `splash_start_command`, default `ojuny-login-splash-start` |
+| Splash end command | `splash_end_command`, default `ojuny-login-splash-stop` |
+| Theme | `theme`, the per-user base16 scheme; default `tokyo-night-storm` |
+| View mode | `view_mode`, preserved for the desktop app |
 | Apply changes immediately | `live_apply` |
 | Sync git on open and save | `auto_git_sync` |
 | Expand setting details | `expand_details_by_default` |
-| Reload mango after rebuild | Appends the mango reload to the rebuild command |
-| Reload DMS after rebuild | Appends the DMS reload to the rebuild command |
 
 `Save config` sends the whole object to `config.set`. The shell applies
 `live_apply`, `auto_git_sync`, and `expand_details_by_default` immediately. The
@@ -448,6 +450,8 @@ Secure Boot, stay manual.
   at `/api/theme` and pushes `theme.changed` on `/api/events`; the page applies
   the new palette without a reload. By default the name comes from
   `/etc/nix-web-gui/theme`.
+- The Configure panel has a theme selector. It defaults to
+  `tokyo-night-storm`, and the server default is also `tokyo-night-storm`.
 - The theme control is a searchable swatch picker instead of a plain select. The
   search matches the scheme id, name, and author.
 - A font control lists installed fonts, filters to monospace when the option

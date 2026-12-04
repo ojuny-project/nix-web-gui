@@ -63,7 +63,12 @@
   }
 </script>
 
-<div style={`margin-left: ${(descriptor.depth ?? 0) * 12}px`}>
+<div
+  class="control-host"
+  class:compact
+  data-widget={descriptor.widget}
+  style={`--control-depth: ${(descriptor.depth ?? 0) * 12}px`}
+>
 <Field
   label={descriptor.label}
   description={descriptor.description}

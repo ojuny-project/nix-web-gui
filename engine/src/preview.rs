@@ -142,8 +142,8 @@ fn encode_file(path: &Path) -> Result<Value, String> {
     if !path.is_file() {
         return Err("preview path is not a file".to_string());
     }
-    let data = std::fs::read(path)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let data =
+        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     let mime = mime_for(path);
     let encoded = base64::engine::general_purpose::STANDARD.encode(data);
     Ok(json!({ "mime": mime, "data": encoded }))
@@ -204,8 +204,8 @@ pub fn delete(session: &SettingsSession, option_path: &str, name: &str) -> Resul
     let directory = directory
         .canonicalize()
         .map_err(|error| format!("cannot resolve {}: {error}", directory.display()))?;
-    let target = paths::confine(&root, &directory.join(&name))
-        .map_err(|error| error.to_string())?;
+    let target =
+        paths::confine(&root, &directory.join(&name)).map_err(|error| error.to_string())?;
     if !target.starts_with(&directory) {
         return Err("file is outside the media directory".to_string());
     }
@@ -236,8 +236,8 @@ pub fn copy_icon(
     let directory = directory
         .canonicalize()
         .map_err(|error| format!("cannot resolve {}: {error}", directory.display()))?;
-    let source = paths::confine(&root, &directory.join(&name))
-        .map_err(|error| error.to_string())?;
+    let source =
+        paths::confine(&root, &directory.join(&name)).map_err(|error| error.to_string())?;
     if !source.starts_with(&directory) {
         return Err("file is outside the media directory".to_string());
     }
@@ -437,6 +437,8 @@ mod tests {
     use super::*;
     use base64::Engine as _;
 
+    // INVENTORY: media.3.2
+    // INVENTORY: media.3.3
     #[test]
     fn rejects_unsafe_file_names() {
         assert!(safe_file_name("../escape.png").is_err());
@@ -445,6 +447,7 @@ mod tests {
         assert_eq!(safe_file_name("wall.png").unwrap(), "wall.png");
     }
 
+    // INVENTORY: media.3.4
     #[test]
     fn enforces_the_accepted_extensions() {
         let extensions = vec!["png".to_string()];
@@ -502,6 +505,452 @@ mod tests {
         assert!(delete_icon(&session, "ojuny.icons", "../escape.png").is_err());
         assert!(delete_icon(&session, "ojuny.icons", "one.exe").is_err());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.5.2
+    // INVENTORY: media.5.3
+    // INVENTORY: media.5.4
+    // INVENTORY: rpc.14.5
+    use std::process::Command;
+
+    fn media_root(label: &str, option: &str) -> (PathBuf, SettingsSession) {
+        let root = std::env::temp_dir().join(format!(
+            "nix-web-gui-media-{label}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir_all(root.join("modules/wallpapers")).unwrap();
+        std::fs::create_dir_all(root.join("modules/files")).unwrap();
+        std::fs::create_dir_all(root.join("modules/icons")).unwrap();
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            format!(
+                "/* @menu displayname = \"Test\"; */\n{{ ... }}: {{\n  /* {option} */\n  demo.value = null;\n}}\n"
+            ),
+        )
+        .unwrap();
+        let session = SettingsSession::open(root.to_str().unwrap()).unwrap();
+        (std::fs::canonicalize(root).unwrap(), session)
+    }
+
+    fn wallpaper(label: &str) -> (PathBuf, SettingsSession) {
+        media_root(
+            label,
+            "@option widget = \"wallpaper\"; wallpaperDir = \"./wallpapers\";",
+        )
+    }
+
+    fn file_widget(label: &str, extra: &str) -> (PathBuf, SettingsSession) {
+        media_root(
+            label,
+            &format!("@option widget = \"file\"; fileDir = \"./files\"; {extra}"),
+        )
+    }
+
+    fn icon_widget(label: &str, dir: &str) -> (PathBuf, SettingsSession) {
+        media_root(
+            label,
+            &format!(
+                "@option widget = \"table-list\"; columns = [ \"name\" \"icon\" ]; columnTypes = [ \"str\" \"icon\" ]; iconDir = \"{dir}\";"
+            ),
+        )
+    }
+
+    fn encoded(body: &[u8]) -> String {
+        base64::engine::general_purpose::STANDARD.encode(body)
+    }
+
+    // INVENTORY: media.1.1
+    // INVENTORY: media.1.2
+    // INVENTORY: media.1.3
+    #[test]
+    fn lists_sorted_accepted_files_and_nested_values() {
+        let (root, mut session) = wallpaper("list");
+        let dir = root.join("modules/wallpapers");
+        std::fs::write(dir.join("b.png"), b"b").unwrap();
+        std::fs::write(dir.join("a.png"), b"a").unwrap();
+        std::fs::write(dir.join("notes.exe"), b"x").unwrap();
+        std::fs::create_dir_all(dir.join("nested")).unwrap();
+        std::fs::write(dir.join("nested/c.png"), b"c").unwrap();
+        let value = list(&mut session, "demo.value").unwrap();
+        let names: Vec<&str> = value["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["a.png", "b.png"]);
+        let files = value["files"].as_array().unwrap();
+        assert_eq!(files[0]["value"], "a.png");
+        assert!(files[0]["path"].as_str().unwrap().ends_with("a.png"));
+        assert!(!files.iter().any(|entry| entry["name"] == "notes.exe"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.1.4
+    // INVENTORY: media.1.7
+    // INVENTORY: media.8.4
+    // INVENTORY: media.8.5
+    #[test]
+    fn list_rejects_bad_directories_and_unknown_paths() {
+        let (root, mut session) = media_root(
+            "list-bad",
+            "@option widget = \"wallpaper\"; wallpaperDir = \"/etc\";",
+        );
+        let error = list(&mut session, "demo.value").unwrap_err();
+        assert!(
+            error.contains("must stay inside the module directory"),
+            "{error}"
+        );
+        let _ = std::fs::remove_dir_all(root);
+
+        let (root, mut session) = media_root(
+            "list-parent",
+            "@option widget = \"wallpaper\"; wallpaperDir = \"../outside\";",
+        );
+        let error = list(&mut session, "demo.value").unwrap_err();
+        assert!(
+            error.contains("must stay inside the module directory"),
+            "{error}"
+        );
+        let _ = std::fs::remove_dir_all(root);
+
+        let (root, mut session) = wallpaper("list-unknown");
+        let error = list(&mut session, "missing.path").unwrap_err();
+        assert!(error.contains("unknown option path"), "{error}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.1.5
+    // INVENTORY: media.1.6
+    #[test]
+    fn presets_are_only_read_when_declared() {
+        let (root, mut session) = wallpaper("presets-none");
+        std::fs::write(root.join("modules/wallpapers/a.png"), b"a").unwrap();
+        let value = list(&mut session, "demo.value").unwrap();
+        assert!(value["presets"].as_array().unwrap().is_empty());
+        assert!(value["presetError"].is_null());
+        let _ = std::fs::remove_dir_all(root);
+
+        let (root, mut session) = media_root(
+            "presets",
+            "@option widget = \"wallpaper\"; wallpaperDir = \"./wallpapers\"; presetSource = \"missing-preset-source\"; presetOption = \"demo.preset\";",
+        );
+        std::fs::write(root.join("modules/wallpapers/a.png"), b"a").unwrap();
+        let value = list(&mut session, "demo.value").unwrap();
+        assert_eq!(value["files"].as_array().unwrap().len(), 1);
+        assert!(!value["presetError"].is_null() || value["presets"].as_array().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.2.1
+    // INVENTORY: media.2.4
+    // INVENTORY: media.5.1
+    #[test]
+    fn reads_files_as_base64_with_a_mime() {
+        let (root, session) = wallpaper("read");
+        let file = root.join("modules/wallpapers/a.png");
+        std::fs::write(&file, [1u8, 2, 3]).unwrap();
+        let value = read(&session, Some("demo.value"), file.to_str().unwrap()).unwrap();
+        assert_eq!(value["mime"], "image/png");
+        assert_eq!(value["data"], encoded(&[1u8, 2, 3]));
+        assert!(read(
+            &session,
+            Some("demo.value"),
+            root.join("modules/wallpapers").to_str().unwrap()
+        )
+        .is_err());
+        assert!(read(
+            &session,
+            Some("demo.value"),
+            root.join("modules/wallpapers/missing.png")
+                .to_str()
+                .unwrap()
+        )
+        .is_err());
+        assert_eq!(
+            read_named(&session, "demo.value", "a.png").unwrap()["mime"],
+            "image/png"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.2.2
+    // INVENTORY: media.2.3
+    #[test]
+    fn read_rejects_paths_outside_the_media_directory() {
+        let (root, session) = wallpaper("read-outside");
+        std::fs::write(root.join("modules/files/other.png"), b"x").unwrap();
+        let outside = root.join("modules/files/other.png");
+        let error = read(&session, Some("demo.value"), outside.to_str().unwrap()).unwrap_err();
+        assert_eq!(error, "preview path is outside the media directory");
+        assert!(read(&session, None, "/etc/passwd").is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.2.5
+    #[test]
+    fn read_maps_the_supported_mime_types() {
+        let (root, session) = wallpaper("mime");
+        let cases = [
+            ("a.png", "image/png"),
+            ("a.jpg", "image/jpeg"),
+            ("a.webp", "image/webp"),
+            ("a.gif", "image/gif"),
+            ("a.svg", "image/svg+xml"),
+            ("a.pdf", "application/pdf"),
+            ("a.txt", "text/plain"),
+            ("a.md", "text/plain"),
+        ];
+        for (name, mime) in cases {
+            let file = root.join("modules/wallpapers").join(name);
+            std::fs::write(&file, b"x").unwrap();
+            assert_eq!(
+                read(&session, None, file.to_str().unwrap()).unwrap()["mime"],
+                mime
+            );
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.3.1
+    // INVENTORY: media.4.1
+    // INVENTORY: media.4.3
+    // INVENTORY: media.4.4
+    #[test]
+    fn upload_and_delete_round_trip_a_media_file() {
+        let (root, session) = file_widget("roundtrip", "fileExtensions = [ \"txt\" ];");
+        let uploaded = upload(&session, "demo.value", "a.txt", &encoded(b"hello")).unwrap();
+        assert_eq!(uploaded["name"], "a.txt");
+        assert_eq!(
+            std::fs::read(root.join("modules/files/a.txt")).unwrap(),
+            b"hello"
+        );
+        assert!(upload(&session, "demo.value", "notes.exe", &encoded(b"x")).is_err());
+        let deleted = delete(&session, "demo.value", "a.txt").unwrap();
+        assert_eq!(deleted["deleted"], "a.txt");
+        assert!(!root.join("modules/files/a.txt").exists());
+        let error = delete(&session, "demo.value", "a.txt").unwrap_err();
+        assert!(error.contains("cannot resolve path"), "{error}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.3.5
+    // INVENTORY: media.3.6
+    #[test]
+    fn upload_rejects_invalid_and_empty_data() {
+        let (root, session) = wallpaper("upload-bad");
+        let error = upload(&session, "demo.value", "a.png", "not base64!!").unwrap_err();
+        assert!(error.contains("invalid upload data"), "{error}");
+        let error = upload(&session, "demo.value", "a.png", "").unwrap_err();
+        assert_eq!(error, "the uploaded file is empty");
+        assert!(!root.join("modules/wallpapers/a.png").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.3.7
+    // INVENTORY: media.7.4
+    // INVENTORY: media.7.5
+    #[test]
+    fn upload_enforces_the_32_mib_limit() {
+        let (root, session) = wallpaper("upload-limit");
+        let exact = vec![0u8; 32 * 1024 * 1024];
+        upload(&session, "demo.value", "exact.png", &encoded(&exact)).unwrap();
+        assert_eq!(
+            std::fs::metadata(root.join("modules/wallpapers/exact.png"))
+                .unwrap()
+                .len(),
+            exact.len() as u64
+        );
+        let too_large = vec![0u8; 32 * 1024 * 1024 + 1];
+        let error = upload(&session, "demo.value", "large.png", &encoded(&too_large)).unwrap_err();
+        assert!(error.contains("larger than 32 MiB"), "{error}");
+        assert!(!root.join("modules/wallpapers/large.png").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.4.2
+    // INVENTORY: media.5.5
+    #[test]
+    fn unsafe_names_never_touch_the_filesystem() {
+        let (root, session) = icon_widget("unsafe", "./icons");
+        std::fs::write(root.join("modules/icons/app.png"), b"x").unwrap();
+        for name in ["../../passwd", "x.exe", ".hidden.png"] {
+            assert!(read_named(&session, "demo.value", name).is_err());
+            assert!(copy_icon(&session, "demo.value", name).is_err());
+            assert!(delete(&session, "demo.value", name).is_err());
+        }
+        assert!(root.join("modules/icons/app.png").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.5.6
+    // INVENTORY: media.8.3
+    #[test]
+    fn icon_tables_use_their_declared_directory() {
+        let (root, session) = icon_widget("first", "./icons");
+        std::fs::write(root.join("modules/icons/app.png"), b"x").unwrap();
+        let copied = copy_icon(&session, "demo.value", "app.png").unwrap();
+        assert_eq!(copied["name"], "app-copy.png");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.3.8
+    // INVENTORY: media.4.5
+    // INVENTORY: media.6.1
+    // INVENTORY: media.6.2
+    // INVENTORY: media.6.3
+    // INVENTORY: media.6.5
+    #[test]
+    fn uploads_and_deletes_are_staged_relative_to_the_root() {
+        let (root, session) = wallpaper("staging");
+        let run = |args: &[&str]| {
+            let output = Command::new("git")
+                .args(args)
+                .current_dir(&root)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        run(&["init", "-b", "main"]);
+        run(&[
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@t",
+            "add",
+            "-A",
+            ".",
+        ]);
+        run(&[
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-m",
+            "initial",
+        ]);
+        upload(&session, "demo.value", "a.png", &encoded(b"x")).unwrap();
+        let status = Command::new("git")
+            .args(["status", "--porcelain"])
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&status.stdout);
+        assert!(text.contains("modules/wallpapers/a.png"), "{text}");
+        run(&[
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-m",
+            "upload",
+        ]);
+        delete(&session, "demo.value", "a.png").unwrap();
+        let status = Command::new("git")
+            .args(["status", "--porcelain"])
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&status.stdout).contains("modules/wallpapers/a.png"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.6.4
+    #[test]
+    fn staging_failures_do_not_fail_the_operation() {
+        let (root, session) = wallpaper("staging-failure");
+        upload(&session, "demo.value", "a.png", &encoded(b"x")).unwrap();
+        assert!(root.join("modules/wallpapers/a.png").exists());
+        delete(&session, "demo.value", "a.png").unwrap();
+        assert!(!root.join("modules/wallpapers/a.png").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.7.1
+    // INVENTORY: media.7.2
+    // INVENTORY: media.7.3
+    // INVENTORY: media.7.6
+    #[test]
+    fn accepted_extensions_follow_the_widget() {
+        let (root, mut session) = wallpaper("extensions");
+        for name in [
+            "a.png", "a.jpg", "a.jpeg", "a.webp", "a.svg", "a.gif", "A.PNG",
+        ] {
+            std::fs::write(root.join("modules/wallpapers").join(name), b"x").unwrap();
+        }
+        let value = list(&mut session, "demo.value").unwrap();
+        assert_eq!(value["files"].as_array().unwrap().len(), 7);
+        upload(&session, "demo.value", "B.PNG", &encoded(b"x")).unwrap();
+        assert!(root.join("modules/wallpapers/B.PNG").exists());
+        let _ = std::fs::remove_dir_all(root);
+
+        let (root, mut session) = file_widget("extensions-file", "");
+        for name in [
+            "a.png", "a.jpg", "a.jpeg", "a.webp", "a.svg", "a.pdf", "a.txt", "a.md",
+        ] {
+            std::fs::write(root.join("modules/files").join(name), b"x").unwrap();
+        }
+        let value = list(&mut session, "demo.value").unwrap();
+        assert_eq!(value["files"].as_array().unwrap().len(), 8);
+        let _ = std::fs::remove_dir_all(root);
+
+        let (root, mut session) = file_widget("extensions-txt", "fileExtensions = [ \"txt\" ];");
+        std::fs::write(root.join("modules/files/a.txt"), b"x").unwrap();
+        std::fs::write(root.join("modules/files/a.png"), b"x").unwrap();
+        let value = list(&mut session, "demo.value").unwrap();
+        assert_eq!(value["files"].as_array().unwrap().len(), 1);
+        assert_eq!(value["files"][0]["name"], "a.txt");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.8.1
+    // INVENTORY: media.8.2
+    #[test]
+    fn default_media_directories_are_used() {
+        let (root, mut session) =
+            media_root("default-wallpaper", "@option widget = \"wallpaper\";");
+        std::fs::write(root.join("modules/wallpapers/a.png"), b"x").unwrap();
+        assert_eq!(
+            list(&mut session, "demo.value").unwrap()["files"][0]["name"],
+            "a.png"
+        );
+        let _ = std::fs::remove_dir_all(root);
+
+        let (root, mut session) = media_root("default-file", "@option widget = \"file\";");
+        std::fs::write(root.join("modules/files/a.txt"), b"x").unwrap();
+        assert_eq!(
+            list(&mut session, "demo.value").unwrap()["files"][0]["name"],
+            "a.txt"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: media.8.6
+    #[test]
+    fn a_module_outside_the_root_is_rejected() {
+        let (root, session) = wallpaper("outside-module");
+        let outside = std::env::temp_dir().join(format!(
+            "nix-web-gui-media-outside-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir_all(&outside).unwrap();
+        let mut record = nix_settings_gui::model::Record::default();
+        record.spec.widget = Some(WidgetKind::Wallpaper);
+        record.spec.wallpaper_dir = Some("./wallpapers".into());
+        record.file = outside.join("system.nix").display().to_string();
+        let error = media_directory(&session, &record).unwrap_err();
+        assert!(error.contains("outside the configuration root"), "{error}");
+        let _ = std::fs::remove_dir_all(root);
+        let _ = std::fs::remove_dir_all(outside);
     }
 
     #[test]

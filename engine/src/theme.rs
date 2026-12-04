@@ -36,10 +36,7 @@ impl ThemeStore {
     }
 
     pub fn current(&self) -> ThemeState {
-        self.state
-            .read()
-            .expect("theme store poisoned")
-            .clone()
+        self.state.read().expect("theme store poisoned").clone()
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<ThemeState> {
@@ -73,7 +70,10 @@ mod tests {
 
     #[test]
     fn falls_back_to_the_default_theme() {
-        assert_eq!(read_name(Path::new("/tmp/nix-web-gui-no-theme")), DEFAULT_THEME);
+        assert_eq!(
+            read_name(Path::new("/tmp/nix-web-gui-no-theme")),
+            DEFAULT_THEME
+        );
     }
 
     #[test]

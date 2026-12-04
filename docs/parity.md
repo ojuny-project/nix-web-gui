@@ -50,7 +50,7 @@ The `Test` column states the implementation status: `implemented`, `partial`, or
 | Git status, pull, push, commit, sync | git actions | `git.*` | Git page | yes | implemented |
 | Working-tree diff | diff dialog | `git.diff` | Git page diff panel | yes | implemented |
 | Apply command | live apply | `apply.run` | serial client apply queue | yes | implemented |
-| Rebuild | terminal | `rebuild.run`, `job.cancel` | streamed output panel with Cancel | yes | implemented |
+| Rebuild | terminal | `rebuild.command` | opens the configured command in the interactive Terminal page | yes | implemented |
 | Menu | row editor | `control.setTyped`, `structure.*` | row cards with provider assistance and inline field help | no | implemented |
 | Plugins | plugin editor | `control.setTyped`, `structure.*`, `plugins.*` | row cards, registry add, and schema-driven settings controls | no | implemented |
 | Bar | tile editor | `control.setTyped`, `structure.*` | section tiles with enable switches, preset picker, drag reorder, and selected-tile settings | no | implemented |
@@ -120,7 +120,8 @@ The `Test` column states the implementation status: `implemented`, `partial`, or
 - Live apply with a serial client queue, and Save & rebuild.
 - Config `flake_path` drives the initial open, opening a flake calls
   `config.remember`, and the config form exposes the path.
-- Base16 theme follow over SSE, theme search, and swatches.
+- Base16 theme follow over SSE, theme search and swatches, plus a per-user theme
+  selector in the Configure panel. The default is `tokyo-night-storm`.
 
 ## Remaining differences
 
@@ -133,18 +134,20 @@ The `Test` column states the implementation status: `implemented`, `partial`, or
 - Wallpaper cycle settings are ordinary controls beside the wallpaper option.
 - Secure Boot setup, rebuild, and reboot each require the device password and
   verify it through PAM in the root parent. Rebuild output streams line by line.
-- Scan, save, apply, rebuild, Secure Boot rebuild, and update checks stream
-  progress. `job.cancel` terminates the worker for any of them; the in-process
-  dev engine cannot cancel.
+- Scan, save, apply, Secure Boot rebuild, and update checks stream progress.
+  Rebuild opens in the interactive Terminal page instead. `job.cancel`
+  terminates the worker for the streaming jobs; the in-process dev engine cannot
+  cancel.
 - The service includes a `system-auth` PAM stack and inherits its MFA, faillock,
   LDAP, and Kerberos modules. Account expiry is covered by the VM test; the
   other modules depend on operator provisioning.
 - Built-in TLS is out of scope for the local-only design; a remote reverse proxy
   is the operator's responsibility.
-- `checks.ui-smoke` drives the real UI over CDP, and `checks.parity` guards the
-  widget names.
-- The flake pins `nix-settings-gui` to the GitHub revision `3f3a980`. Only the
-  `binary-url.json` release manifest is undecided.
+- `checks.ui-smoke` and `checks.ui-smoke-editor` drive the real UI over CDP, and
+  `checks.parity` guards the widget names.
+- `engine/Cargo.toml` pins `nix-settings-gui` to
+  `e5ed47a48d311747cada08184e16997024c6a1f5`. `Cargo.lock` records the same
+  revision. Only the `binary-url.json` release manifest is undecided.
 
 ## Documented limitation
 

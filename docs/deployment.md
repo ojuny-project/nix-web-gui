@@ -47,18 +47,9 @@ frontend is not built.
 
 ## Engine dependency
 
-`nix-settings-gui` is the engine crate and DSL. The flake pins it to a GitHub
-revision:
-
-```nix
-nix-settings-gui.url = "github:ojuny-project/nix-settings-gui/3f3a980d5186321ef4c01c8e064a17a0b5b10b5d";
-```
-
-`flake.lock` locks that input to the NSG revision
-`3f3a980d5186321ef4c01c8e064a17a0b5b10b5d`. A fresh clone builds without a
-local checkout.
-`github:ojuny-project/nix-settings-gui`, before the tarball can build anywhere
-else.
+`nix-settings-gui` is the engine crate and DSL. `engine/Cargo.toml` pins it to
+`e5ed47a48d311747cada08184e16997024c6a1f5`, and `Cargo.lock` records the same
+revision. A fresh clone builds without a local checkout.
 
 ## NixOS module
 

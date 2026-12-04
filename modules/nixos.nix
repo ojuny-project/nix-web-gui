@@ -90,7 +90,7 @@ in
         let
           palette = config.ojuny.style.palette or null;
         in
-        if palette != null then palette else "everforest-dark-hard";
+        if palette != null then palette else "tokyo-night-storm";
       description = "Base16 scheme name from pkgs.base16-schemes. The theming module feeds this from config.ojuny.style.palette.";
     };
 

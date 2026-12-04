@@ -147,8 +147,8 @@ same tools the desktop app uses. `wlr-randr` backs `monitor.detect`.
 The environment gives the worker the account's own config and recents:
 
 - `$XDG_CONFIG_HOME/nix-settings-gui/config.json` is the shared desktop config
-  read by `config.get`, `config.set`, `config.remember`, `apply.run`, and
-  `rebuild.run`;
+  read by `config.get`, `config.set`, `config.remember`, `apply.run`,
+  `rebuild.command` and `rebuild.run`;
 - git uses the account's git configuration and credentials;
 - nix uses the account's nix configuration.
 

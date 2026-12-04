@@ -13,7 +13,12 @@ to an `engine` call. Method names and error codes follow the existing
   clients.
 - `GET /api/events` is the authenticated SSE stream for theme changes, progress
   lines, and heartbeats. Progress covers scan, save, apply, update checks, and
-  rebuild. `job.cancel` terminates the session worker that is running a job.
+  Secure Boot rebuild. `job.cancel` terminates the session worker that is
+  running a job.
+- `GET /api/terminal` upgrades to an interactive PTY login shell. It needs the
+  session cookie and the same origin check as the RPC endpoint.
+- `GET /api/lsp` upgrades to a `nixd` LSP bridge. It needs the session cookie and
+  the same origin check as the RPC endpoint.
 - `GET /api/theme` returns the active base16 name.
 - `GET /api/health` returns `{ "status": "ok", "version": "<crate version>" }`
   and needs no session.
@@ -134,6 +139,7 @@ account's worker and reads that account's file instead.
 | `file.add` | implemented; accepts optional `content` for uploads |
 | `file.read` | implemented; reads a `.nix` file inside the root |
 | `file.write` | implemented; writes a `.nix` file and reloads the session |
+| `file.format` | implemented; runs `nixfmt` with a parse check |
 | `file.templates` | implemented |
 | `option.add` | implemented |
 | `insert.apply` | implemented |
@@ -158,7 +164,8 @@ account's worker and reads that account's file instead.
 | `git.commit` | implemented |
 | `git.push` | implemented |
 | `apply.run` | implemented, sends one stage progress line |
-| `rebuild.run` | implemented, streams `progress` notes over `/api/events` |
+| `rebuild.command` | implemented, returns the command to open in the terminal |
+| `rebuild.run` | implemented for CLI and Secure Boot clients; streams `progress` notes over `/api/events` |
 | `job.cancel` | implemented, terminates the session worker |
 | `catalog.styles` | implemented |
 | `plugins.registry` | implemented |
@@ -1028,13 +1035,17 @@ Response:
   "result": {
     "flake_path": "/home/alice/nwg-flake",
     "terminal_command": null,
-    "rebuild_command": "sudo nixos-rebuild switch --flake .#host",
+    "rebuild_command": "ojuny rebuild",
     "recent_flake_paths": ["/home/alice/nwg-flake"],
     "live_apply": true,
-    "reload_mango_on_rebuild": false,
-    "reload_dms_on_rebuild": false,
     "expand_details_by_default": false,
-    "auto_git_sync": false
+    "auto_git_sync": false,
+    "environment_reload_command": "mmsg dispatch reload_config",
+    "show_splash_on_reload": false,
+    "splash_start_command": "ojuny-login-splash-start",
+    "splash_end_command": "ojuny-login-splash-stop",
+    "view_mode": "list",
+    "theme": "tokyo-night-storm"
   }
 }
 ```
@@ -1058,13 +1069,17 @@ Request:
   "params": {
     "flake_path": "/home/alice/nwg-flake",
     "terminal_command": null,
-    "rebuild_command": "sudo nixos-rebuild switch --flake .#host",
+    "rebuild_command": "ojuny rebuild",
     "recent_flake_paths": ["/home/alice/nwg-flake"],
     "live_apply": true,
-    "reload_mango_on_rebuild": false,
-    "reload_dms_on_rebuild": false,
     "expand_details_by_default": true,
-    "auto_git_sync": true
+    "auto_git_sync": true,
+    "environment_reload_command": "mmsg dispatch reload_config",
+    "show_splash_on_reload": false,
+    "splash_start_command": "ojuny-login-splash-start",
+    "splash_end_command": "ojuny-login-splash-stop",
+    "view_mode": "list",
+    "theme": "tokyo-night-storm"
   }
 }
 ```
@@ -1139,10 +1154,41 @@ Response:
 `value` is the Nix literal. The engine converts it to a plain value before
 substituting it into the command.
 
+### `rebuild.command`
+
+Returns the command the browser should open in the interactive Terminal page. It
+contains `rebuild_command` (default `ojuny rebuild`) and, after a successful
+rebuild, `environment_reload_command` plus the optional splash commands. It does
+not collect or return a sudo password.
+
+Request:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 26,
+  "method": "rebuild.command",
+  "params": {}
+}
+```
+
+Response:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 26,
+  "result": {
+    "command": "build_status=0; ojuny rebuild || build_status=$?; if [ \"$build_status\" = 0 ]; then mmsg dispatch reload_config; fi; printf 'rebuild exit status: %s\\n' \"$build_status\"; (exit \"$build_status\")"
+  }
+}
+```
+
 ### `rebuild.run`
 
-Runs `rebuild_command` from the shared config in the flake root, with the
-configured compositor reloads appended.
+Runs `rebuild_command` from the shared config in the flake root. The browser uses
+`rebuild.command` and the terminal instead; `rebuild.run` remains for CLI and
+Secure Boot clients.
 
 Request:
 

@@ -104,3 +104,127 @@ fn default_theme_file() -> PathBuf {
     }
     PathBuf::from("/etc/nix-web-gui/theme")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    fn serve(args: &[&str]) -> ServeArgs {
+        let argv = std::iter::once("nix-web-gui")
+            .chain(std::iter::once("serve"))
+            .chain(args.iter().copied());
+        let cli = Cli::try_parse_from(argv).unwrap();
+        match cli.command {
+            Command::Serve(args) => args,
+            _ => panic!("expected serve"),
+        }
+    }
+
+    fn help(args: &[&str]) -> String {
+        let argv = std::iter::once("nix-web-gui").chain(args.iter().copied());
+        Cli::try_parse_from(argv).unwrap_err().to_string()
+    }
+
+    // INVENTORY: flake.10.1
+    #[test]
+    fn the_server_default_features_include_ojuny_widgets() {
+        assert!(cfg!(feature = "ojuny-widgets"));
+    }
+
+    // INVENTORY: cli.2.1
+    #[test]
+    fn help_shows_the_listen_default() {
+        assert!(help(&["serve", "--help"]).contains("[default: 127.0.0.1:8787]"));
+    }
+
+    // INVENTORY: cli.2.2
+    #[test]
+    fn listen_overrides_the_default() {
+        let config = serve(&["--listen", "0.0.0.0:9000"]).into_config();
+        assert_eq!(config.listen.to_string(), "0.0.0.0:9000");
+    }
+
+    // INVENTORY: cli.2.3
+    #[test]
+    fn static_dir_flag_wins() {
+        let config = serve(&["--static-dir", "/tmp/nwg-static"]).into_config();
+        assert_eq!(config.static_dir, PathBuf::from("/tmp/nwg-static"));
+    }
+
+    // INVENTORY: cli.2.5
+    #[test]
+    fn an_invalid_listen_address_is_rejected() {
+        let argv = ["nix-web-gui", "serve", "--listen", "nope"];
+        let error = Cli::try_parse_from(argv).unwrap_err().to_string();
+        assert!(error.contains("invalid socket address syntax"), "{error}");
+    }
+
+    // INVENTORY: cli.3.1
+    #[test]
+    fn theme_file_defaults() {
+        std::env::remove_var("NIX_WEB_GUI_THEME_FILE");
+        let config = serve(&[]).into_config();
+        assert_eq!(config.theme_file, PathBuf::from("/etc/nix-web-gui/theme"));
+    }
+
+    // INVENTORY: cli.3.5
+    #[test]
+    fn flake_keeps_the_literal_text() {
+        let config = serve(&["--flake", "/tmp/my flakes/dendrite"]).into_config();
+        assert_eq!(config.flake.as_deref(), Some("/tmp/my flakes/dendrite"));
+    }
+
+    // INVENTORY: cli.4.1
+    #[test]
+    fn help_shows_the_pam_service_default() {
+        assert!(help(&["serve", "--help"]).contains("[default: nix-web-gui]"));
+    }
+
+    // INVENTORY: cli.4.3
+    #[test]
+    fn allowed_group_is_repeatable() {
+        let config = serve(&["--allowed-group", "wheel", "--allowed-group", "users"]).into_config();
+        assert_eq!(config.allowed_groups, ["wheel", "users"]);
+    }
+
+    // INVENTORY: cli.4.4
+    #[test]
+    fn allowed_group_defaults_empty() {
+        assert!(serve(&[]).into_config().allowed_groups.is_empty());
+    }
+
+    // INVENTORY: cli.6.1
+    #[test]
+    fn help_shows_the_session_ttl_default() {
+        assert!(help(&["serve", "--help"]).contains("[default: 43200]"));
+    }
+
+    // INVENTORY: cli.6.2
+    #[test]
+    fn help_shows_the_max_sessions_default() {
+        assert!(help(&["serve", "--help"]).contains("[default: 16]"));
+    }
+
+    // INVENTORY: cli.6.3
+    #[test]
+    fn secure_cookie_defaults_false() {
+        assert!(!serve(&[]).into_config().secure_cookie);
+    }
+
+    // INVENTORY: cli.6.4
+    #[test]
+    fn session_flags_override_defaults() {
+        let config = serve(&[
+            "--session-ttl-secs",
+            "60",
+            "--max-sessions",
+            "2",
+            "--secure-cookie",
+        ])
+        .into_config();
+        assert_eq!(config.session_ttl, Duration::from_secs(60));
+        assert_eq!(config.max_sessions, 2);
+        assert!(config.secure_cookie);
+    }
+}

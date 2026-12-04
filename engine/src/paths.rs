@@ -53,6 +53,9 @@ pub fn is_editable(root: &Path, candidate: &Path) -> bool {
 mod tests {
     use super::*;
 
+    // INVENTORY: authoring.9.1
+    // INVENTORY: authoring.9.2
+    // INVENTORY: authoring.9.4
     #[test]
     fn rejects_paths_outside_the_root() {
         let root = std::env::temp_dir().join(format!("nix-web-gui-root-{}", std::process::id()));
@@ -65,6 +68,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    // INVENTORY: authoring.9.5
     #[test]
     fn allows_a_new_file_inside_the_root() {
         let root = std::env::temp_dir().join(format!(
@@ -79,6 +83,7 @@ mod tests {
     }
 
     #[cfg(unix)]
+    // INVENTORY: authoring.9.3
     #[test]
     fn rejects_a_symlink_that_escapes_the_root() {
         let root = std::env::temp_dir().join(format!(

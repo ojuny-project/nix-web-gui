@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# INVENTORY: checks.4.1
+# INVENTORY: checks.4.2
+# INVENTORY: checks.4.10
 # Run the CDP browser smoke test against a built package and a writable
 # fixture copy. Arguments: package chromium node fixture smoke-script.
 set -euo pipefail

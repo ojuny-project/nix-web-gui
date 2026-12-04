@@ -1,3 +1,18 @@
+# INVENTORY: module.1.2
+# INVENTORY: auth.1.1
+# INVENTORY: auth.1.2
+# INVENTORY: auth.1.3
+# INVENTORY: auth.2.1
+# INVENTORY: auth.2.2
+# INVENTORY: auth.2.5
+# INVENTORY: checks.5.1
+# INVENTORY: checks.5.2
+# INVENTORY: checks.5.3
+# INVENTORY: checks.5.4
+# INVENTORY: checks.5.5
+# INVENTORY: checks.5.6
+# INVENTORY: checks.5.7
+# INVENTORY: checks.5.8
 { self, pkgs, system }:
 pkgs.testers.nixosTest {
   name = "nix-web-gui-auth";

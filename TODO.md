@@ -195,12 +195,11 @@ undecided binary release manifest.
       editable in the config panel.
 - [x] `terminal_command` is no longer shown in the config panel. The stored
       value is preserved for the desktop app.
-- [x] Rebuild output is streamed line by line and can be cancelled. The session
-      reopens after a cancel.
-- [x] Rebuild passes an optional device password to `sudo -S` when the
-      configured command uses sudo.
-- [x] Apply commands intentionally run as the signed-in account; only rebuild
-      accepts a sudo password.
+- [x] Rebuild opens in the interactive terminal. No password is collected in the
+      browser.
+- [x] `rebuild.run` keeps an optional device password for CLI clients; the
+      browser uses `rebuild.command` and sudo prompts in the terminal.
+- [x] Apply commands intentionally run as the signed-in account.
 
 ## Auth and security
 

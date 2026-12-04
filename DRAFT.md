@@ -121,7 +121,8 @@ and `nix-settings-gui/docs/comment-syntax.md`.
 - No live collaborative editing in the first scope.
 - No remote Nix build service. Rebuilds still run on the host that owns the
   flake, or the UI only writes files.
-- No code-server or terminal replacement.
+- No code-server. The terminal is an interactive login shell and the editor uses
+  `nixd` for diagnostics, completion and formatting.
 - No editing outside the configured root.
 - No bypass of the module shape rules.
 - No built-in TLS certificate authority.

@@ -22,8 +22,18 @@ pub mod render;
 pub mod secureboot;
 pub mod session;
 pub mod structure;
-pub mod users;
 pub mod theme;
+pub mod users;
 
 /// Version of the request/response contract exposed to frontends.
 pub const API_VERSION: u32 = 1;
+
+#[cfg(test)]
+mod tests {
+    // INVENTORY: flake.10.2
+    #[test]
+    fn the_engine_feature_table_has_ojuny_widgets() {
+        let manifest = include_str!("../Cargo.toml");
+        assert!(manifest.contains("ojuny-widgets = [\"nix-settings-gui/ojuny-widgets\"]"));
+    }
+}

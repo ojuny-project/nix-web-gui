@@ -66,8 +66,8 @@ Implemented end to end:
 - Secure Boot status plus key creation, migration, enrollment, config writes,
   rebuild, and reboot from the root service account, each privileged action
   re-authenticated with the device password.
-- A PTY-backed command terminal with xterm.js output and keyboard input, run as
-  the signed-in account.
+- A PTY-backed interactive login shell with xterm.js output and keyboard input,
+  run as the signed-in account.
 - Default and minimal packages. The minimal UI hides the descendants of Ojuny
   records and shows the unavailable notice in their place.
 - `checks.parity`, `checks.boundaries`, `checks.minimal-flag`, and the NixOS
@@ -81,12 +81,9 @@ Not yet implemented:
 - Dedicated keybind and monitor pop-out editors and the full desktop field
   grouping. Cards cover add, remove, rename, list move, field edits, keybind
   previews and sorting, and monitor dragging.
-- Line-level streaming for scan, save, apply, rebuild, Secure Boot rebuild, and
-  update checks. Every worker job can be cancelled; the in-process dev engine
-  cannot.
-- A headless-browser check (`checks.ui-smoke`) that drives the real UI through
-  login, open, edit, save, diff, add file, add option, flake inputs, apply,
-  rebuild, media selection, and card dragging.
+- Line-level streaming for scan, save, apply, Secure Boot rebuild, and update
+  checks. Every worker job can be cancelled; the in-process dev engine cannot.
+  Rebuild opens in the interactive terminal instead.
 - `binary-url.json` remains undecided; `docs/release.md` records why no schema
   is invented.
 
@@ -177,19 +174,23 @@ The check set is:
   bundle.
 - `ui-smoke`: headless Chromium drives the browser flow against a writable
   fixture.
+- `ui-smoke-editor`: headless Chromium drives the CodeMirror editor, formatting
+  and LSP bridge.
 - `nixos-test-auth`: the VM test for PAM login, worker RPC, save, failed save,
   cross-user denial, account expiry, and allowlist rejection.
 
 Tagged releases run the workflow in `.github/workflows/release.yml`, which builds
 both packages and publishes a tarball with `SHA256SUMS`.
 
-The browser smoke test lives in `tests/ui-smoke.mjs` and runs as
-`checks.ui-smoke`. `tests/ui-check.sh` copies `tests/fixtures/ui-flake` to a
-writable directory, starts the packaged server with `--dev-auth`, launches
-headless Chromium, and drives the UI over CDP. It covers login, open, edit, save,
-diff, add file, add option, flake inputs, apply, rebuild, media selection,
-composite add/rename/remove, keybind CSV fields, monitor dragging, and grid
-dragging.
+The browser smoke tests live in `tests/ui-smoke.mjs` and
+`tests/ui-smoke-editor.mjs`, and run as `checks.ui-smoke` and
+`checks.ui-smoke-editor`. `tests/ui-check.sh` copies
+`tests/fixtures/ui-flake` to a writable directory, starts the packaged server
+with `--dev-auth`, launches headless Chromium, and drives the UI over CDP. They
+cover login, open, edit, save, diff, add file, add option, flake inputs, apply,
+rebuild in the terminal, media selection, composite add/rename/remove, keybind
+CSV fields, monitor dragging, grid dragging, CodeMirror scrolling, `nixfmt`
+formatting and the `nixd` bridge.
 
 ## Theme
 
@@ -197,7 +198,8 @@ The browser follows the device base16 scheme. `modules/ojuny-theme.nix`
 projects `ojuny.style.palette` into `services.nix-web-gui.theme`, and the server
 serves the name at `/api/theme`. The UI resolves it from the same base16
 collection as `ojuny-site` and applies it through CSS variables. A theme change
-arrives over SSE without a reload.
+arrives over SSE without a reload. The Configure panel also has a per-user theme
+selector. The default is `tokyo-night-storm`.
 
 ## Limits
 

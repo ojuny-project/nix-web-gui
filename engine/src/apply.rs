@@ -131,15 +131,7 @@ pub fn rebuild_streaming(
     mut on_line: impl FnMut(&str),
 ) -> Result<String, String> {
     let config = WebConfig::load();
-    let command = config
-        .rebuild_command
-        .clone()
-        .ok_or_else(|| "no rebuild command configured".to_string())?;
-    let command = with_reloads(
-        command,
-        config.reload_mango_on_rebuild,
-        config.reload_dms_on_rebuild,
-    );
+    let command = config.terminal_rebuild_command()?;
     let (command, password) = match password.filter(|password| !password.is_empty()) {
         Some(password) if command.contains("sudo ") => (
             command.replacen("sudo ", "sudo -S -p '' ", 1),
@@ -208,8 +200,11 @@ mod tests {
     #[test]
     fn reports_the_first_error_line() {
         let root = std::env::temp_dir();
-        let error = run_shell(root.to_str().unwrap(), "echo first >&2; echo second >&2; exit 1")
-            .unwrap_err();
+        let error = run_shell(
+            root.to_str().unwrap(),
+            "echo first >&2; echo second >&2; exit 1",
+        )
+        .unwrap_err();
         assert_eq!(error, "first");
     }
 

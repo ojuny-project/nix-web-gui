@@ -1,6 +1,7 @@
 mod auth;
 mod config;
 mod http;
+mod lsp;
 mod rpc;
 mod terminal;
 mod worker;

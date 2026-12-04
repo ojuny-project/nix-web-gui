@@ -8,13 +8,27 @@
   export let initialCommand = "";
 
   let host: HTMLDivElement | null = null;
-  let command = "";
-  let running = false;
-  let status = "Enter a command to run in a terminal.";
+  let status = "Connecting...";
   let terminal: Terminal | null = null;
   let fit: FitAddon | null = null;
   let socket: WebSocket | null = null;
   let observer: ResizeObserver | null = null;
+  let pendingInitialCommand = initialCommand;
+  let previousInitialCommand = initialCommand;
+
+  $: if (initialCommand !== previousInitialCommand) {
+    previousInitialCommand = initialCommand;
+    if (initialCommand.trim()) {
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({ type: "input", data: `${initialCommand.trim()}\n` }),
+        );
+        pendingInitialCommand = "";
+      } else {
+        pendingInitialCommand = initialCommand;
+      }
+    }
+  }
 
   onMount(() => {
     terminal = new Terminal({
@@ -67,40 +81,47 @@
       fit?.fit();
     });
     if (host) observer.observe(host);
-    if (initialCommand.trim()) {
-      command = initialCommand;
-      setTimeout(run, 50);
-    }
+    connect();
     return () => observer?.disconnect();
   });
 
   onDestroy(() => {
     socket?.close();
+    socket = null;
     terminal?.dispose();
+    terminal = null;
     observer?.disconnect();
   });
 
-  function run() {
-    if (!command.trim() || !terminal) return;
+  function connect() {
+    if (!terminal) return;
     socket?.close();
     terminal.reset();
     terminal.focus();
-    running = true;
-    status = `Running ${command.trim()}`;
+    status = "Connecting...";
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    socket = new WebSocket(`${protocol}//${window.location.host}/api/terminal`);
-    socket.binaryType = "arraybuffer";
-    socket.onopen = () => {
-      socket?.send(
+    const connection = new WebSocket(
+      `${protocol}//${window.location.host}/api/terminal`,
+    );
+    socket = connection;
+    connection.binaryType = "arraybuffer";
+    connection.onopen = () => {
+      if (socket !== connection) return;
+      status = "Connected";
+      const command = pendingInitialCommand.trim();
+      pendingInitialCommand = "";
+      connection.send(
         JSON.stringify({
-          type: "command",
-          command: command.trim(),
+          type: "shell",
           root: root || null,
+          initialCommand: command || null,
         }),
       );
       fit?.fit();
+      terminal?.focus();
     };
-    socket.onmessage = (event) => {
+    connection.onmessage = (event) => {
+      if (socket !== connection) return;
       if (typeof event.data === "string") {
         try {
           const message = JSON.parse(event.data);
@@ -115,55 +136,32 @@
       }
       terminal?.write(new Uint8Array(event.data));
     };
-    socket.onerror = () => {
+    connection.onerror = () => {
+      if (socket !== connection) return;
       status = "Terminal connection failed";
-      running = false;
     };
-    socket.onclose = () => {
-      running = false;
-      status = "Command finished";
-      terminal?.write("\r\n\x1b[90m[command finished]\x1b[0m\r\n");
+    connection.onclose = () => {
+      if (socket !== connection) return;
+      status = "Disconnected";
+      terminal?.write("\r\n\x1b[90m[disconnected]\x1b[0m\r\n");
     };
-  }
-
-  function stop() {
-    socket?.close();
-    socket = null;
-    running = false;
-    status = "Stopped";
   }
 
   function clear() {
     terminal?.reset();
+    terminal?.focus();
   }
 </script>
 
 <div class="terminal-page">
   <div class="terminal-toolbar">
-    <input
-      id="terminal-command"
-      class="terminal-command"
-      bind:value={command}
-      placeholder="cfdisk /dev/nvme0n1"
-      aria-label="Command to run"
-      disabled={running}
-      onkeydown={(event) => {
-        if (event.key === "Enter") run();
-      }}
-    />
-    {#if running}
-      <button class="ghost" onclick={stop}>Stop</button>
-    {:else}
-      <button onclick={run} disabled={!command.trim()}>Run</button>
-    {/if}
-    <button class="ghost" onclick={clear} disabled={running}>Clear</button>
+    <button onclick={connect}>Reconnect</button>
+    <button class="ghost" onclick={clear}>Clear</button>
     <span class="muted small">{status}</span>
   </div>
   <p class="muted small">
-    The command runs as your device account in {root || "the home directory"}.
-    Use <code>sudo</code> when the command needs root, for example
-    <code>sudo cfdisk /dev/nvme0n1</code>. This is a command terminal, not a
-    persistent shell.
+    This is an interactive login shell for your device account in {root ||
+      "the home directory"}. Use <code>sudo</code> when a command needs root.
   </p>
   <div class="terminal-host" bind:this={host}></div>
 </div>
@@ -181,12 +179,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-  }
-
-  .terminal-command {
-    flex: 1;
-    min-width: 14rem;
-    font-family: "JetBrains Mono", "Cascadia Code", monospace;
   }
 
   .terminal-host {

@@ -113,21 +113,13 @@ impl SettingsSession {
         let target = self
             .target()
             .ok_or_else(|| "no NixOS or Home Manager target found".to_string())?;
-        let set = metadata::wallpaper_set(
-            &self.root,
-            &target.as_arg(),
-            &preset_option,
-            &source,
-        )?;
+        let set = metadata::wallpaper_set(&self.root, &target.as_arg(), &preset_option, &source)?;
         let mut presets = set.presets;
         presets.extend(set.user);
         Ok(presets)
     }
 
-    pub fn menus_filtered(
-        &self,
-        host: Option<&str>,
-    ) -> Vec<&nix_settings_gui::model::MenuModel> {
+    pub fn menus_filtered(&self, host: Option<&str>) -> Vec<&nix_settings_gui::model::MenuModel> {
         match host {
             Some(host) => self.scanned.menus_for(host),
             None => self.scanned.menus.iter().collect(),
@@ -183,7 +175,8 @@ impl SettingsSession {
         let target = self.target();
         let mut parent_cache = HashMap::new();
         let descriptor = self.describe_record(&record, target.as_ref(), &mut parent_cache, 0);
-        self.descriptors.insert(path.to_string(), descriptor.clone());
+        self.descriptors
+            .insert(path.to_string(), descriptor.clone());
         Ok(descriptor)
     }
 
@@ -358,14 +351,20 @@ impl SettingsSession {
         label: &str,
         value: &str,
     ) -> Result<(), String> {
-        if !crate::paths::is_editable(std::path::Path::new(&self.root), std::path::Path::new(file)) {
-            return Err(format!("cannot edit {file}: outside the configuration root"));
+        if !crate::paths::is_editable(std::path::Path::new(&self.root), std::path::Path::new(file))
+        {
+            return Err(format!(
+                "cannot edit {file}: outside the configuration root"
+            ));
         }
         let widget = crate::render::parse_widget(widget)
             .ok_or_else(|| format!("unknown widget: {widget}"))?;
         let literal = crate::render::literal_for_widget(widget, value);
         let mut block = String::from("/* @option\n");
-        block.push_str(&format!("   widget = \"{}\";\n", crate::render::widget_name(widget)));
+        block.push_str(&format!(
+            "   widget = \"{}\";\n",
+            crate::render::widget_name(widget)
+        ));
         if !label.trim().is_empty() {
             block.push_str(&format!("   label = \"{}\";\n", label.trim()));
         }
@@ -382,8 +381,11 @@ impl SettingsSession {
         offset: Option<usize>,
         values: &[(String, String)],
     ) -> Result<(), String> {
-        if !crate::paths::is_editable(std::path::Path::new(&self.root), std::path::Path::new(file)) {
-            return Err(format!("cannot edit {file}: outside the configuration root"));
+        if !crate::paths::is_editable(std::path::Path::new(&self.root), std::path::Path::new(file))
+        {
+            return Err(format!(
+                "cannot edit {file}: outside the configuration root"
+            ));
         }
 
         let (marker_offset, body) = {
@@ -396,7 +398,9 @@ impl SettingsSession {
             let marker = menu
                 .inserts
                 .iter()
-                .find(|marker| marker.name == name && offset.map_or(true, |value| marker.offset == value))
+                .find(|marker| {
+                    marker.name == name && offset.map_or(true, |value| marker.offset == value)
+                })
                 .ok_or_else(|| format!("unknown insert marker: {name}"))?;
             let snippet = menu
                 .snippets
@@ -524,10 +528,7 @@ impl SettingsSession {
     /// Validate every staged edit, then write the batch atomically. Progress
     /// lines are emitted only after validation passes and before the write, so
     /// a failed save never reports a write that did not happen.
-    pub fn apply_with_progress(
-        &mut self,
-        mut on_line: impl FnMut(&str),
-    ) -> Result<usize, String> {
+    pub fn apply_with_progress(&mut self, mut on_line: impl FnMut(&str)) -> Result<usize, String> {
         let edits = self.pending_edits()?;
         if edits.is_empty() {
             on_line("Wrote 0 file(s)");
@@ -625,9 +626,7 @@ impl SettingsSession {
                 .unwrap_or(false);
         let template = if list_strings && widget == WidgetKind::List {
             crate::render::quote(key.trim())
-        } else if kind == nix_settings_gui::value::ValueKind::List
-            && widget == WidgetKind::List
-        {
+        } else if kind == nix_settings_gui::value::ValueKind::List && widget == WidgetKind::List {
             let mut parts = vec![format!("id = {};", crate::render::quote(key.trim()))];
             for (field, literal) in defaults {
                 parts.push(format!(
@@ -767,7 +766,10 @@ impl SettingsSession {
         if widget == WidgetKind::Users {
             if let Some(home) = assignments.iter().find(|assignment| {
                 assignment.segments.len() == 2
-                    && matches!(assignment.segments[0].as_str(), "home-manager" | "homeManager")
+                    && matches!(
+                        assignment.segments[0].as_str(),
+                        "home-manager" | "homeManager"
+                    )
                     && assignment.segments[1] == "users"
             }) {
                 if let Some(home_child) = scan::scan_value_direct(&home.value)
@@ -780,12 +782,11 @@ impl SettingsSession {
                         scan::sibling_assignments(&text, home_start, home_end)
                     {
                         if let Some(home_assignment) = home_assignments.iter().find(|assignment| {
-                            assignment.value_start <= home_start
-                                && assignment.value_end >= home_end
+                            assignment.value_start <= home_start && assignment.value_end >= home_end
                         }) {
-                            if let Some(home_text) = text.get(
-                                home_assignment.full_start..home_assignment.full_end,
-                            ) {
+                            if let Some(home_text) =
+                                text.get(home_assignment.full_start..home_assignment.full_end)
+                            {
                                 if let Some(home_equals) = home_text.find('=') {
                                     edits.push(edit::PendingEdit {
                                         file: parent.file.clone(),
@@ -895,10 +896,7 @@ impl SettingsSession {
         {
             return Err("fields can only be added to an attribute set".to_string());
         }
-        let offset = closing_offset(
-            &parent.value,
-            nix_settings_gui::value::ValueKind::AttrSet,
-        )?;
+        let offset = closing_offset(&parent.value, nix_settings_gui::value::ValueKind::AttrSet)?;
         let field = crate::structure::attr_path(field)?;
         let pending = edit::PendingEdit {
             file: parent.file.clone(),
@@ -1007,8 +1005,7 @@ fn home_users_assignment(text: &str, parent: &Record) -> Option<scan::SiblingAss
 fn home_add_edit(parent: &Record, key: &str) -> Option<edit::PendingEdit> {
     let text = std::fs::read_to_string(&parent.file).ok()?;
     let home = home_users_assignment(&text, parent)?;
-    if nix_settings_gui::value::classify(&home.value)
-        != nix_settings_gui::value::ValueKind::AttrSet
+    if nix_settings_gui::value::classify(&home.value) != nix_settings_gui::value::ValueKind::AttrSet
     {
         return None;
     }
@@ -1132,7 +1129,10 @@ fn resolve_dependency<'a>(values: &'a HashMap<String, String>, path: &str) -> Op
     values
         .get(path)
         .or_else(|| values.get(&format!("config.{path}")))
-        .or_else(|| path.strip_prefix("config.").and_then(|rest| values.get(rest)))
+        .or_else(|| {
+            path.strip_prefix("config.")
+                .and_then(|rest| values.get(rest))
+        })
         .map(String::as_str)
 }
 
@@ -1186,7 +1186,9 @@ fn validate_users(record: &Record, staged: &HashMap<String, String>) -> Option<S
                 ));
             }
         }
-        let normal = field("isNormalUser").map(|value| value.trim() == "true").unwrap_or(false);
+        let normal = field("isNormalUser")
+            .map(|value| value.trim() == "true")
+            .unwrap_or(false);
         let groups = field("extraGroups")
             .map(|value| {
                 nix_settings_gui::value::list_items(&value)
@@ -1196,7 +1198,9 @@ fn validate_users(record: &Record, staged: &HashMap<String, String>) -> Option<S
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        let sudo = groups.iter().any(|group| group == "wheel" || group == "sudo");
+        let sudo = groups
+            .iter()
+            .any(|group| group == "wheel" || group == "sudo");
         let password = field("hashedPassword")
             .map(|value| {
                 let value = value.trim();
@@ -1222,9 +1226,8 @@ fn valid_account_name(name: &str) -> bool {
         Some(first) if first.is_ascii_alphabetic() || first == '_' => {}
         _ => return false,
     }
-    characters.all(|character| {
-        character.is_ascii_alphanumeric() || matches!(character, '_' | '.' | '-')
-    })
+    characters
+        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '.' | '-'))
 }
 
 fn unquote(value: &str) -> String {
@@ -1357,8 +1360,103 @@ fn split_path(path: &str) -> Option<(String, Vec<String>)> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Mutex, MutexGuard};
+
     use super::*;
 
+    static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
+    static PATH_LOCK: Mutex<()> = Mutex::new(());
+
+    fn temp_path(label: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "nix-web-gui-session-{label}-{}-{}",
+            std::process::id(),
+            TEMP_COUNTER.fetch_add(1, Ordering::SeqCst)
+        ))
+    }
+
+    fn fixture_root(label: &str) -> PathBuf {
+        let root = temp_path(label);
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("modules")).unwrap();
+        root
+    }
+
+    fn write_module(root: &Path, name: &str, body: &str) {
+        std::fs::write(root.join("modules").join(name), body).unwrap();
+    }
+
+    fn plain_root() -> String {
+        format!(
+            "{}/../tests/fixtures/plain-flake",
+            env!("CARGO_MANIFEST_DIR")
+        )
+    }
+
+    fn open(root: &Path) -> SettingsSession {
+        SettingsSession::open(root.to_str().unwrap()).unwrap()
+    }
+
+    fn cleanup(root: &Path) {
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    fn write_executable(path: &Path, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(path, body).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    struct FakeNix {
+        dir: PathBuf,
+        original: Option<std::ffi::OsString>,
+        _lock: MutexGuard<'static, ()>,
+    }
+
+    impl FakeNix {
+        fn new(nix_body: &str, nixd_body: &str) -> Self {
+            let lock = PATH_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+            let dir = temp_path("fake-nix");
+            std::fs::create_dir_all(&dir).unwrap();
+            write_executable(&dir.join("nix"), nix_body);
+            write_executable(&dir.join("nixd"), nixd_body);
+            let original = std::env::var_os("PATH");
+            let mut paths = vec![dir.clone()];
+            if let Some(value) = &original {
+                paths.extend(std::env::split_paths(value));
+            }
+            std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+            Self {
+                dir,
+                original,
+                _lock: lock,
+            }
+        }
+
+        fn configs(configs: &str) -> Self {
+            let body = format!(
+                "#!/bin/sh\nif [ -n \"$NSG_PRESET_SOURCE\" ]; then\n  printf '%s\\n' '{{\"presets\":[],\"user\":[]}}'\n  exit 0\nfi\nif [ -z \"$NSG_TARGET\" ]; then\n  printf '%s\\n' '{{\"configs\":{configs}}}'\n  exit 0\nfi\nprintf '%s\\n' '{{\"options\":[]}}'\n"
+            );
+            Self::new(&body, "#!/bin/sh\nexit 1\n")
+        }
+    }
+
+    impl Drop for FakeNix {
+        fn drop(&mut self) {
+            match &self.original {
+                Some(value) => std::env::set_var("PATH", value),
+                None => std::env::remove_var("PATH"),
+            }
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    // INVENTORY: session.21.1
+    // INVENTORY: session.21.2
+    // INVENTORY: session.21.3
+    // INVENTORY: session.21.4
     #[test]
     fn hides_files_without_a_menu_block() {
         let root = std::env::temp_dir().join(format!(
@@ -1384,6 +1482,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    // INVENTORY: session.1.2
     #[test]
     fn opens_and_reloads_a_fixture() {
         let root = format!(
@@ -1395,6 +1494,7 @@ mod tests {
         session.reload().unwrap();
     }
 
+    // INVENTORY: session.13.1
     #[test]
     fn gate_all_or_nothing_save() {
         let root = std::env::temp_dir().join(format!(
@@ -1416,6 +1516,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    // INVENTORY: rpc.4.5
     #[test]
     fn sorts_and_deduplicates_staged_files() {
         let files = distinct_files(vec![
@@ -1429,6 +1530,8 @@ mod tests {
         );
     }
 
+    // INVENTORY: session.7.1
+    // INVENTORY: session.7.3
     #[test]
     fn describes_submodule_children() {
         let root = format!(
@@ -1455,6 +1558,7 @@ mod tests {
         assert_eq!(table["table"]["rows"].as_array().unwrap().len(), 1);
     }
 
+    // INVENTORY: session.11.3
     #[test]
     fn skips_staged_children_hidden_by_their_parent() {
         let root = std::env::temp_dir().join(format!(
@@ -1481,6 +1585,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    // INVENTORY: session.12.1
+    // INVENTORY: session.12.3
     #[test]
     fn rejects_saving_over_a_file_changed_on_disk() {
         let root = std::env::temp_dir().join(format!(
@@ -1512,6 +1618,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    // INVENTORY: session.15.1
+    // INVENTORY: session.15.2
+    // INVENTORY: session.18.1
     #[test]
     fn adds_and_removes_composite_rows() {
         let root = std::env::temp_dir().join(format!(
@@ -1548,13 +1657,16 @@ mod tests {
         assert!(saved.matches("alicia =").count() >= 2);
         assert!(!saved.contains("alice ="));
 
-        session.add_child("keybinds", "terminal", None, &[]).unwrap();
+        session
+            .add_child("keybinds", "terminal", None, &[])
+            .unwrap();
         let saved = std::fs::read_to_string(&file).unwrap();
         assert!(saved.contains("terminal ="));
         assert!(saved.contains("modifier = [ ];"));
         let _ = std::fs::remove_dir_all(root);
     }
 
+    // INVENTORY: session.17.1
     #[test]
     fn adds_a_generated_field_to_an_attribute_set_row() {
         let root = std::env::temp_dir().join(format!(
@@ -1581,6 +1693,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    // INVENTORY: session.16.1
     #[test]
     fn adds_a_structured_list_element() {
         let root = std::env::temp_dir().join(format!(
@@ -1610,9 +1723,7 @@ mod tests {
         session
             .describe_page_local(&file.display().to_string())
             .unwrap();
-        session
-            .move_child("bar.left", "bar.left.[1]", -1)
-            .unwrap();
+        session.move_child("bar.left", "bar.left.[1]", -1).unwrap();
         let saved = std::fs::read_to_string(&file).unwrap();
         assert!(saved.contains("enabled = true"), "{saved}");
         let battery = saved.find("id = \"battery\"").unwrap();
@@ -1621,6 +1732,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    // INVENTORY: session.13.3
+    // INVENTORY: session.19.6
+    // INVENTORY: session.19.7
     #[test]
     fn validates_the_users_invariant() {
         let root = std::env::temp_dir().join(format!(
@@ -1656,6 +1770,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    // INVENTORY: session.7.4
     #[test]
     fn describes_structured_list_elements() {
         let root = std::env::temp_dir().join(format!(
@@ -1672,7 +1787,9 @@ mod tests {
         .unwrap();
 
         let mut session = SettingsSession::open(root.to_str().unwrap()).unwrap();
-        let descriptors = session.describe_page_local(&file.display().to_string()).unwrap();
+        let descriptors = session
+            .describe_page_local(&file.display().to_string())
+            .unwrap();
         let bar = descriptors
             .iter()
             .find(|descriptor| descriptor["path"] == "bar")
@@ -1688,6 +1805,11 @@ mod tests {
     /// Gate: annotations inside lists, map, mkMerge, and `lib.mkIf` bodies stay
     /// invisible. Plain annotated assignments remain visible. A local patch
     /// that adds list or apply-node descent fails here.
+    // INVENTORY: session.20.1
+    // INVENTORY: session.20.2
+    // INVENTORY: session.20.4
+    // INVENTORY: session.20.5
+    // INVENTORY: session.20.6
     #[test]
     fn gate_limitation_no_list_descent() {
         let root = format!(
@@ -1700,5 +1822,1783 @@ mod tests {
         assert!(!paths.iter().any(|path| path == "networking.domain"));
         assert!(!paths.iter().any(|path| path == "time.timeZone"));
         assert!(paths.iter().any(|path| path == "i18n.defaultLocale"));
+    }
+
+    fn open_error(root: &str) -> String {
+        match SettingsSession::open(root) {
+            Ok(_) => panic!("expected open to fail for {root}"),
+            Err(error) => error,
+        }
+    }
+
+    // INVENTORY: session.1.1
+    #[test]
+    fn open_rejects_a_missing_root() {
+        let root = temp_path("missing-root");
+        let _ = std::fs::remove_dir_all(&root);
+        let path = root.to_str().unwrap();
+        let error = open_error(path);
+        assert!(error.contains(path), "{error}");
+    }
+
+    // INVENTORY: session.1.3
+    #[test]
+    fn open_records_file_fingerprints() {
+        let root = fixture_root("fingerprints");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        write_module(
+            &root,
+            "boot.nix",
+            "/* @menu displayname = \"Boot\"; */\n{ ... }: {\n  /* @option widget = \"switch\"; */\n  boot.loader.enable = true;\n}\n",
+        );
+        let session = open(&root);
+        assert_eq!(session.file_fingerprints.len(), 2);
+        for (file, fingerprint) in &session.file_fingerprints {
+            let metadata = std::fs::metadata(file).unwrap();
+            assert!(metadata.len() > 0);
+            assert!(
+                fingerprint.starts_with(&format!("{}:", metadata.len())),
+                "{file}: {fingerprint}"
+            );
+        }
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.1.4
+    #[test]
+    fn unknown_paths_are_not_addressable() {
+        let root = fixture_root("unknown-path");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let mut session = open(&root);
+        assert!(session.record("services.nope.missing").is_none());
+        let error = session.set("services.nope.missing", "true").unwrap_err();
+        assert!(error.contains("unknown option path"), "{error}");
+        assert!(session.staged().is_empty());
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.1.5
+    #[test]
+    fn open_rejects_a_file_root() {
+        let file = format!("{}/flake.nix", plain_root());
+        let error = open_error(&file);
+        assert!(error.contains("cannot read"), "{error}");
+        assert!(error.contains("flake.nix"), "{error}");
+    }
+
+    // INVENTORY: session.2.1
+    #[test]
+    fn reload_picks_up_a_value_changed_on_disk() {
+        let root = fixture_root("reload-value");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"old\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"new\";\n}\n",
+        )
+        .unwrap();
+        session.reload().unwrap();
+        assert_eq!(
+            session.record("networking.hostName").unwrap().value,
+            "\"new\""
+        );
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.2.2
+    #[test]
+    fn reload_clears_the_target_and_descriptor_caches() {
+        let root = fixture_root("reload-caches");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; label = \"First\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        let page = file.display().to_string();
+        let first = session.describe_page_local(&page).unwrap();
+        assert_eq!(first[0]["label"], "First");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; label = \"Second\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        )
+        .unwrap();
+        session.reload().unwrap();
+        assert!(session.descriptors.is_empty());
+        assert!(!session.target_checked);
+        let second = session.describe_page_local(&page).unwrap();
+        assert_eq!(second[0]["label"], "Second");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.2.3
+    #[test]
+    fn reload_keeps_the_staged_edits() {
+        let root = fixture_root("reload-staged");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"staged\"").unwrap();
+        session.reload().unwrap();
+        assert_eq!(
+            session
+                .staged()
+                .get("networking.hostName")
+                .map(String::as_str),
+            Some("\"staged\"")
+        );
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.2.4
+    #[test]
+    fn a_failed_reload_leaves_the_previous_scan_intact() {
+        let root = fixture_root("reload-failure");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let mut session = open(&root);
+        assert!(session.record("networking.hostName").is_some());
+        session.root = temp_path("reload-failure-gone")
+            .to_string_lossy()
+            .into_owned();
+        assert!(session.reload().is_err());
+        assert_eq!(session.menus().len(), 1);
+        assert!(session.record("networking.hostName").is_some());
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.3.1
+    #[test]
+    fn discard_clears_every_staged_value() {
+        let root = fixture_root("discard-all");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n  /* @option widget = \"text\"; */\n  networking.domain = \"example\";\n}\n",
+        );
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"one\"").unwrap();
+        session.set("networking.domain", "\"two\"").unwrap();
+        session.discard().unwrap();
+        assert!(session.staged().is_empty());
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.3.2
+    #[test]
+    fn discard_rescans_the_root_and_restores_scanned_values() {
+        let root = fixture_root("discard-rescan");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"disk\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"staged\"").unwrap();
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"rescan\";\n}\n",
+        )
+        .unwrap();
+        session.discard().unwrap();
+        assert_eq!(
+            session.record("networking.hostName").unwrap().value,
+            "\"rescan\""
+        );
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.3.3
+    #[test]
+    fn discard_after_a_reload_leaves_the_staged_map_empty() {
+        let root = fixture_root("discard-reload");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"disk\";\n}\n",
+        );
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"staged\"").unwrap();
+        session.reload().unwrap();
+        session.discard().unwrap();
+        assert!(session.staged().is_empty());
+        assert_eq!(
+            session.record("networking.hostName").unwrap().value,
+            "\"disk\""
+        );
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.4.1
+    #[test]
+    fn menus_filtered_without_a_host_returns_every_menu() {
+        let root = fixture_root("filter-all");
+        write_module(
+            &root,
+            "one.nix",
+            "/* @menu displayname = \"One\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  one.value = \"1\";\n}\n",
+        );
+        write_module(
+            &root,
+            "two.nix",
+            "/* @menu displayname = \"Two\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  two.value = \"2\";\n}\n",
+        );
+        let session = open(&root);
+        assert_eq!(session.menus().len(), 2);
+        assert_eq!(session.menus_filtered(None).len(), 2);
+        cleanup(&root);
+    }
+
+    fn host_fixture(label: &str) -> PathBuf {
+        let root = fixture_root(label);
+        write_module(
+            &root,
+            "alpha.nix",
+            "/* @menu displayname = \"Alpha\"; */\n{ self, ... }: {\n  flake.modules.nixos.alphaModule = { ... }: {\n    /* @option widget = \"text\"; */\n    alpha.one = \"a\";\n  };\n  flake.nixosConfigurations.alpha = { modules = [ self.modules.nixos.alphaModule ]; };\n}\n",
+        );
+        write_module(
+            &root,
+            "beta.nix",
+            "/* @menu displayname = \"Beta\"; */\n{ self, ... }: {\n  flake.modules.nixos.betaModule = { ... }: {\n    /* @option widget = \"text\"; */\n    beta.one = \"b\";\n  };\n  flake.nixosConfigurations.beta = { modules = [ self.modules.nixos.betaModule ]; };\n}\n",
+        );
+        root
+    }
+
+    // INVENTORY: session.4.2
+    #[test]
+    fn menus_filtered_follows_the_host_import_graph() {
+        let root = host_fixture("filter-host");
+        let session = open(&root);
+        let alpha: Vec<String> = session
+            .menus_filtered(Some("alpha"))
+            .iter()
+            .map(|menu| menu.display_name())
+            .collect();
+        assert_eq!(alpha, vec!["Alpha".to_string()]);
+        let beta: Vec<String> = session
+            .menus_filtered(Some("beta"))
+            .iter()
+            .map(|menu| menu.display_name())
+            .collect();
+        assert_eq!(beta, vec!["Beta"]);
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.4.3
+    #[test]
+    fn hosts_returns_the_target_hosts_from_the_scan() {
+        let root = fixture_root("hosts");
+        write_module(
+            &root,
+            "targets.nix",
+            "{ ... }: {\n  flake.nixosConfigurations.alpha = { };\n  flake.nixosConfigurations.beta = { };\n}\n",
+        );
+        let session = open(&root);
+        assert_eq!(session.hosts(), vec!["alpha", "beta"]);
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.4.4
+    // conflict: an origin-only menu falls open for an unknown host; menus with
+    // an explicit systems restriction are the ones rejected here.
+    #[test]
+    fn an_unknown_host_returns_an_empty_menu_list() {
+        let root = fixture_root("filter-unknown");
+        write_module(
+            &root,
+            "one.nix",
+            "/* @menu displayname = \"One\"; systems = [ \"alpha\" ]; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  one.value = \"1\";\n}\n",
+        );
+        write_module(
+            &root,
+            "two.nix",
+            "/* @menu displayname = \"Two\"; systems = [ \"beta\" ]; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  two.value = \"2\";\n}\n",
+        );
+        let session = open(&root);
+        assert!(session.menus_filtered(Some("no-such-host")).is_empty());
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.5.1
+    #[test]
+    fn describing_an_unknown_page_returns_unknown_page() {
+        let root = fixture_root("unknown-page");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let mut session = open(&root);
+        let error = session
+            .describe_page_local("/tmp/not-a-page.nix")
+            .unwrap_err();
+        assert!(error.contains("unknown page"), "{error}");
+        cleanup(&root);
+    }
+
+    fn assert_control_fields(descriptor: &Value) {
+        for field in [
+            "path", "file", "value", "widget", "choices", "readonly", "type", "depth",
+        ] {
+            assert!(
+                descriptor.get(field).is_some(),
+                "missing {field}: {descriptor}"
+            );
+        }
+        if let Some(children) = descriptor["children"].as_array() {
+            for child in children {
+                assert_control_fields(child);
+            }
+        }
+    }
+
+    // INVENTORY: session.5.2
+    #[test]
+    fn every_control_carries_the_full_descriptor_shape() {
+        let options = r#"{"options":[{"name":"hostName","path":"networking.hostName","segments":["networking","hostName"],"type":"string","description":"","read_only":false,"visible":true,"internal":false,"set":true,"has_children":false},{"name":"sub","path":"networking.sub","segments":["networking","sub"],"type":"attribute set","description":"","read_only":false,"visible":true,"internal":false,"set":true,"has_children":true},{"name":"enable","path":"networking.sub.enable","segments":["networking","sub","enable"],"type":"bool","description":"","read_only":false,"visible":true,"internal":false,"set":true,"has_children":false},{"name":"name","path":"networking.sub.name","segments":["networking","sub","name"],"type":"string","description":"","read_only":false,"visible":true,"internal":false,"set":true,"has_children":false}]}"#;
+        let body = format!(
+            "#!/bin/sh\nif [ -n \"$NSG_PRESET_SOURCE\" ]; then\n  printf '%s\\n' '{{\"presets\":[],\"user\":[]}}'\n  exit 0\nfi\nif [ -z \"$NSG_TARGET\" ]; then\n  printf '%s\\n' '{{\"configs\":{{\"nixos\":[\"demo\"],\"home\":[],\"darwin\":[],\"flake_parts\":false}}}}'\n  exit 0\nfi\nprintf '%s\\n' '{options}'\n"
+        );
+        let _fake = FakeNix::new(&body, "#!/bin/sh\nexit 1\n");
+        let root = fixture_root("descriptor-shape");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n  /* @option widget = \"submodule\"; */\n  networking.sub = {\n    /* @option widget = \"switch\"; */\n    enable = true;\n    /* @option widget = \"text\"; */\n    name = \"nested\";\n  };\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        let descriptors = session.describe_page(&file.display().to_string()).unwrap();
+        assert_eq!(descriptors.len(), 2);
+        for descriptor in &descriptors {
+            assert_control_fields(descriptor);
+            assert_eq!(descriptor["depth"], 0);
+        }
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.5.3
+    #[test]
+    fn a_record_without_a_label_falls_back_to_the_last_segment() {
+        let root = fixture_root("label-fallback");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        let descriptors = session
+            .describe_page_local(&file.display().to_string())
+            .unwrap();
+        assert_eq!(descriptors[0]["label"], "hostName");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.5.4
+    #[test]
+    fn repeated_describe_calls_return_the_cached_descriptor() {
+        let root = fixture_root("describe-cache");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; label = \"First\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        let page = file.display().to_string();
+        assert_eq!(
+            session.describe_page_local(&page).unwrap()[0]["label"],
+            "First"
+        );
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; label = \"Second\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        )
+        .unwrap();
+        assert_eq!(
+            session.describe_page_local(&page).unwrap()[0]["label"],
+            "First"
+        );
+        session.reload().unwrap();
+        assert_eq!(
+            session.describe_page_local(&page).unwrap()[0]["label"],
+            "Second"
+        );
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.5.5
+    #[test]
+    fn local_describe_does_not_run_nixd_or_eval() {
+        let root = fixture_root("describe-local");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        )
+        .unwrap();
+        let nix_marker = root.join("nix-called");
+        let nixd_marker = root.join("nixd-called");
+        let nix_body = format!("#!/bin/sh\ntouch {}\nexit 1\n", nix_marker.display());
+        let nixd_body = format!("#!/bin/sh\ntouch {}\nexit 1\n", nixd_marker.display());
+        let _fake = FakeNix::new(&nix_body, &nixd_body);
+        let mut session = open(&root);
+        let descriptors = session
+            .describe_page_local(&file.display().to_string())
+            .unwrap();
+        assert_eq!(descriptors[0]["path"], "networking.hostName");
+        assert!(!nix_marker.exists());
+        assert!(!nixd_marker.exists());
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.6.1
+    #[test]
+    fn target_prefers_nixos() {
+        let _fake =
+            FakeNix::configs(r#"{"nixos":["host"],"home":[],"darwin":[],"flake_parts":false}"#);
+        let root = fixture_root("target-nixos");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let mut session = open(&root);
+        assert_eq!(session.target(), Some(Target::Nixos("host".to_string())));
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.6.2
+    #[test]
+    fn target_selects_home_without_a_nixos_configuration() {
+        let _fake =
+            FakeNix::configs(r#"{"nixos":[],"home":["user"],"darwin":[],"flake_parts":true}"#);
+        let root = fixture_root("target-home");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let mut session = open(&root);
+        assert_eq!(session.target(), Some(Target::Home("user".to_string())));
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.6.3
+    #[test]
+    fn target_selects_flake_parts_without_configurations() {
+        let _fake = FakeNix::configs(r#"{"nixos":[],"home":[],"darwin":[],"flake_parts":true}"#);
+        let root = fixture_root("target-parts");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let mut session = open(&root);
+        assert_eq!(session.target(), Some(Target::FlakeParts));
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.6.4
+    #[test]
+    fn target_is_none_without_a_recognizable_configuration() {
+        let _fake = FakeNix::configs(r#"{"nixos":[],"home":[],"darwin":[],"flake_parts":false}"#);
+        let root = fixture_root("target-none");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let mut session = open(&root);
+        assert_eq!(session.target(), None);
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.7.2
+    #[test]
+    fn expansion_stops_before_depth_seven() {
+        let root = fixture_root("depth-limit");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"submodule\"; */\n  a = {\n    /* @option widget = \"submodule\"; */\n    b = {\n      /* @option widget = \"submodule\"; */\n      c = {\n        /* @option widget = \"submodule\"; */\n        d = {\n          /* @option widget = \"submodule\"; */\n          e = {\n            /* @option widget = \"submodule\"; */\n            f = {\n              /* @option widget = \"submodule\"; */\n              g = { h = \"deep\"; };\n            };\n          };\n        };\n      };\n    };\n  };\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        let descriptors = session
+            .describe_page_local(&file.display().to_string())
+            .unwrap();
+        let mut depths = Vec::new();
+        fn collect(value: &Value, depths: &mut Vec<u64>) {
+            depths.push(value["depth"].as_u64().unwrap());
+            if let Some(children) = value["children"].as_array() {
+                for child in children {
+                    collect(child, depths);
+                }
+            }
+        }
+        collect(&descriptors[0], &mut depths);
+        assert!(depths.contains(&6), "{depths:?}");
+        assert!(depths.iter().all(|depth| *depth < 7), "{depths:?}");
+        assert!(session.record("a.b.c.d.e.f.g").is_some());
+        assert!(session.record("a.b.c.d.e.f.g.h").is_none());
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.7.5
+    #[test]
+    fn a_composite_without_children_omits_the_children_array() {
+        let root = fixture_root("empty-composite");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"submodule\"; */\n  a = { };\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        let descriptors = session
+            .describe_page_local(&file.display().to_string())
+            .unwrap();
+        assert!(descriptors[0].get("children").is_none());
+        cleanup(&root);
+    }
+
+    fn facter_root(label: &str, extra: &str) -> PathBuf {
+        let root = fixture_root(label);
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            format!(
+                "/* @menu displayname = \"Hardware\"; */\n{{ ... }}: {{\n  /* @option widget = \"facter\"; {extra} */\n  ojuny.hardware.profile = \"auto\";\n}}\n"
+            ),
+        )
+        .unwrap();
+        root
+    }
+
+    fn facter_choices(root: &Path) -> Vec<String> {
+        let mut session = open(root);
+        let file = root.join("modules/system.nix");
+        let descriptors = session
+            .describe_page_local(&file.display().to_string())
+            .unwrap();
+        descriptors[0]["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|choice| choice.as_str().unwrap().to_string())
+            .collect()
+    }
+
+    const TEST_CATALOG: &str = r#"{"profiles":[{"vendor":"test","pattern":"a","profile":"laptop"},{"vendor":"test","pattern":"b","profile":"desktop"}]}"#;
+
+    // INVENTORY: session.8.1
+    // conflict: the shared facter fallback prepends "auto" before the catalog
+    // entries, so the catalog is not the entire choice list.
+    #[test]
+    fn a_valid_profile_catalog_supplies_the_facter_choices() {
+        let root = facter_root("facter-catalog", "profileCatalog = \"catalog.json\";");
+        std::fs::write(root.join("catalog.json"), TEST_CATALOG).unwrap();
+        let choices = facter_choices(&root);
+        assert!(choices.contains(&"laptop".to_string()), "{choices:?}");
+        assert!(choices.contains(&"desktop".to_string()), "{choices:?}");
+        assert!(!choices.contains(&"apple-macbook-pro".to_string()));
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.8.2
+    #[test]
+    fn a_missing_or_malformed_catalog_falls_back_to_the_builtin() {
+        let missing = facter_root("facter-missing", "");
+        let choices = facter_choices(&missing);
+        assert!(choices.contains(&"apple-macbook-pro".to_string()));
+        cleanup(&missing);
+
+        let malformed = facter_root("facter-malformed", "profileCatalog = \"catalog.json\";");
+        std::fs::write(malformed.join("catalog.json"), "{not json").unwrap();
+        let choices = facter_choices(&malformed);
+        assert!(choices.contains(&"apple-macbook-pro".to_string()));
+        cleanup(&malformed);
+    }
+
+    // INVENTORY: session.8.3
+    #[test]
+    fn a_catalog_outside_the_root_is_ignored() {
+        let outside = temp_path("outside-catalog.json");
+        std::fs::write(
+            &outside,
+            r#"{"profiles":[{"vendor":"test","pattern":"a","profile":"outside-only"}]}"#,
+        )
+        .unwrap();
+        let extra = format!("profileCatalog = {:?};", outside.display().to_string());
+        let root = facter_root("facter-outside", &extra);
+        let choices = facter_choices(&root);
+        assert!(!choices.contains(&"outside-only".to_string()));
+        assert!(choices.contains(&"apple-macbook-pro".to_string()));
+        let _ = std::fs::remove_file(outside);
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.8.4
+    #[test]
+    fn auto_is_prepended_when_the_record_declares_no_choices() {
+        let root = facter_root("facter-auto", "profileCatalog = \"catalog.json\";");
+        std::fs::write(root.join("catalog.json"), TEST_CATALOG).unwrap();
+        let choices = facter_choices(&root);
+        assert_eq!(choices.first().map(String::as_str), Some("auto"));
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.8.5
+    #[test]
+    fn explicit_choices_suppress_the_catalog_lookup() {
+        let root = facter_root(
+            "facter-explicit",
+            "choices = [ \"only\" ]; profileCatalog = \"catalog.json\";",
+        );
+        std::fs::write(root.join("catalog.json"), TEST_CATALOG).unwrap();
+        assert_eq!(facter_choices(&root), vec!["only".to_string()]);
+        cleanup(&root);
+    }
+
+    fn wallpaper_root(label: &str, extra: &str) -> PathBuf {
+        let root = fixture_root(label);
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            format!(
+                "/* @menu displayname = \"Wallpaper\"; */\n{{ ... }}: {{\n  /* @option widget = \"wallpaper\"; presetOption = \"desktop.ojuny.wallpaper\"; {extra} */\n  desktop.ojuny.wallpaper = \"/tmp/wall.png\";\n}}\n"
+            ),
+        )
+        .unwrap();
+        root
+    }
+
+    // INVENTORY: session.9.1
+    #[test]
+    fn a_wallpaper_without_a_preset_source_is_rejected() {
+        let root = wallpaper_root("wallpaper-no-source", "");
+        let mut session = open(&root);
+        let error = session
+            .wallpaper_presets("desktop.ojuny.wallpaper")
+            .unwrap_err();
+        assert_eq!(error, "this wallpaper option has no preset source");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.9.2
+    #[test]
+    fn a_wallpaper_without_a_target_reports_no_target() {
+        let _fake = FakeNix::configs(r#"{"nixos":[],"home":[],"darwin":[],"flake_parts":false}"#);
+        let root = wallpaper_root("wallpaper-no-target", "presetSource = \"ojuny-desktop\";");
+        let mut session = open(&root);
+        let error = session
+            .wallpaper_presets("desktop.ojuny.wallpaper")
+            .unwrap_err();
+        assert_eq!(error, "no NixOS or Home Manager target found");
+        cleanup(&root);
+    }
+
+    fn wallpaper_fake(wallpaper: &str) -> FakeNix {
+        let body = format!(
+            "#!/bin/sh\nif [ -n \"$NSG_PRESET_SOURCE\" ]; then\n{wallpaper}\n  exit 0\nfi\nprintf '%s\\n' '{{\"configs\":{{\"nixos\":[\"host\"],\"home\":[],\"darwin\":[],\"flake_parts\":false}}}}'\n"
+        );
+        FakeNix::new(&body, "#!/bin/sh\nexit 1\n")
+    }
+
+    // INVENTORY: session.9.3
+    #[test]
+    fn presets_from_the_eval_and_user_files_are_combined() {
+        let _fake = wallpaper_fake(
+            "  printf '%s\\n' '{\"presets\":[{\"name\":\"eval-one\",\"label\":\"Eval\",\"path\":\"/e\"}],\"user\":[{\"name\":\"user-one\",\"label\":\"User\",\"path\":\"/u\"}]}'",
+        );
+        let root = wallpaper_root("wallpaper-combined", "presetSource = \"ojuny-desktop\";");
+        let mut session = open(&root);
+        let presets = session
+            .wallpaper_presets("desktop.ojuny.wallpaper")
+            .unwrap();
+        let names: Vec<&str> = presets.iter().map(|preset| preset.name.as_str()).collect();
+        assert!(names.contains(&"eval-one"), "{names:?}");
+        assert!(names.contains(&"user-one"), "{names:?}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.9.4
+    #[test]
+    fn a_wallpaper_eval_failure_is_returned_as_the_error_text() {
+        let _fake = wallpaper_fake("  echo 'preset exploded' >&2\n  exit 1");
+        let root = wallpaper_root("wallpaper-failure", "presetSource = \"ojuny-desktop\";");
+        let mut session = open(&root);
+        let error = session
+            .wallpaper_presets("desktop.ojuny.wallpaper")
+            .unwrap_err();
+        assert!(error.contains("preset exploded"), "{error}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.9.5
+    #[test]
+    fn preset_option_is_passed_to_the_wallpaper_eval() {
+        let _fake = wallpaper_fake(
+            "  printf '{\"presets\":[{\"name\":\"%s\",\"label\":\"%s\",\"path\":\"/p\"}],\"user\":[]}\\n' \"$NSG_PRESET_OPTION\" \"$NSG_PRESET_OPTION\"",
+        );
+        let root = wallpaper_root(
+            "wallpaper-option",
+            "presetSource = \"ojuny-desktop\"; presetOption = \"laptop\";",
+        );
+        let mut session = open(&root);
+        let presets = session
+            .wallpaper_presets("desktop.ojuny.wallpaper")
+            .unwrap();
+        assert_eq!(presets[0].name, "laptop");
+        cleanup(&root);
+    }
+
+    fn staging_root(label: &str) -> PathBuf {
+        let root = fixture_root(label);
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n  /* @option widget = \"text\"; */\n  networking.domain = \"example\";\n}\n",
+        );
+        root
+    }
+
+    // INVENTORY: session.10.1
+    #[test]
+    fn set_with_an_unknown_path_is_rejected() {
+        let root = staging_root("set-unknown");
+        let mut session = open(&root);
+        let error = session.set("services.nope.missing", "true").unwrap_err();
+        assert!(error.contains("unknown option path"), "{error}");
+        assert!(session.staged().is_empty());
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.10.2
+    #[test]
+    fn set_overwrites_a_previous_staged_value() {
+        let root = staging_root("set-overwrite");
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"one\"").unwrap();
+        session.set("networking.hostName", "\"two\"").unwrap();
+        assert_eq!(session.staged().len(), 1);
+        assert_eq!(
+            session
+                .staged()
+                .get("networking.hostName")
+                .map(String::as_str),
+            Some("\"two\"")
+        );
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.10.3
+    #[test]
+    fn reset_reports_whether_an_edit_was_staged() {
+        let root = staging_root("reset-bool");
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"one\"").unwrap();
+        assert!(session.reset("networking.hostName"));
+        assert!(!session.reset("networking.hostName"));
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.10.4
+    #[test]
+    fn reset_removes_only_the_named_path() {
+        let root = staging_root("reset-one");
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"one\"").unwrap();
+        session.set("networking.domain", "\"two\"").unwrap();
+        assert!(session.reset("networking.hostName"));
+        assert!(!session.staged().contains_key("networking.hostName"));
+        assert!(session.staged().contains_key("networking.domain"));
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.10.5
+    #[test]
+    fn staged_returns_the_current_path_to_literal_map() {
+        let root = staging_root("staged-map");
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"one\"").unwrap();
+        session.set("networking.domain", "\"two\"").unwrap();
+        assert_eq!(session.staged().len(), 2);
+        assert_eq!(
+            session
+                .staged()
+                .get("networking.hostName")
+                .map(String::as_str),
+            Some("\"one\"")
+        );
+        assert_eq!(
+            session
+                .staged()
+                .get("networking.domain")
+                .map(String::as_str),
+            Some("\"two\"")
+        );
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.11.1
+    #[test]
+    fn a_readonly_records_staged_value_is_skipped() {
+        let root = fixture_root("readonly-skip");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; readonly = true; */\n  services.readonly = \"keep\";\n  /* @option widget = \"text\"; */\n  services.normal = \"old\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.set("services.readonly", "\"changed\"").unwrap();
+        session.set("services.normal", "\"new\"").unwrap();
+        assert_eq!(session.apply().unwrap(), 1);
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("services.readonly = \"keep\";"), "{saved}");
+        assert!(saved.contains("services.normal = \"new\";"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.11.2
+    #[test]
+    fn a_staged_child_under_a_disabled_ancestor_is_skipped() {
+        let root = fixture_root("disabled-skip");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"submodule\"; disabledFeatures = [ \"width\" ]; */\n  display = {\n    /* @option widget = \"spin\"; */\n    width = 100;\n    /* @option widget = \"spin\"; */\n    height = 200;\n  };\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session
+            .describe_page_local(&file.display().to_string())
+            .unwrap();
+        session.set("display.width", "300").unwrap();
+        session.set("display.height", "400").unwrap();
+        session.apply().unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("width = 100;"), "{saved}");
+        assert!(saved.contains("height = 400;"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.11.4
+    #[test]
+    fn a_config_prefixed_visible_when_dependency_still_resolves() {
+        let root = fixture_root("visible-config-prefix");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"switch\"; */\n  services.foo.enable = false;\n  /* @option widget = \"text\"; visibleWhen.path = \"config.services.foo.enable\"; visibleWhen.equals = true; */\n  services.foo.name = \"old\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.set("services.foo.enable", "true").unwrap();
+        session.set("services.foo.name", "\"new\"").unwrap();
+        session.apply().unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("services.foo.name = \"new\";"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.11.5
+    #[test]
+    fn a_staged_child_with_a_true_gate_is_written() {
+        let root = fixture_root("visible-true");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"switch\"; */\n  services.foo.enable = true;\n  /* @option widget = \"text\"; visibleWhen.path = \"services.foo.enable\"; visibleWhen.equals = true; */\n  services.foo.name = \"old\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.set("services.foo.name", "\"new\"").unwrap();
+        session.apply().unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("services.foo.name = \"new\";"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.11.6
+    #[test]
+    fn enabling_a_parent_and_child_in_the_same_save_writes_both() {
+        let root = fixture_root("visible-same-save");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"switch\"; */\n  services.foo.enable = false;\n  /* @option widget = \"text\"; visibleWhen.path = \"services.foo.enable\"; visibleWhen.equals = true; */\n  services.foo.name = \"old\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.set("services.foo.enable", "true").unwrap();
+        session.set("services.foo.name", "\"new\"").unwrap();
+        session.apply().unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("services.foo.enable = true;"), "{saved}");
+        assert!(saved.contains("services.foo.name = \"new\";"), "{saved}");
+        cleanup(&root);
+    }
+
+    fn three_file_root(label: &str) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+        let root = fixture_root(label);
+        let entries = [
+            ("a", "networking.hostName", "\"a\""),
+            ("b", "networking.domain", "\"b\""),
+            ("c", "time.timeZone", "\"c\""),
+        ];
+        let mut files = Vec::new();
+        for (name, path, value) in entries {
+            let file = root.join(format!("modules/{name}.nix"));
+            std::fs::write(
+                &file,
+                format!(
+                    "/* @menu displayname = \"{name}\"; */\n{{ ... }}: {{\n  /* @option widget = \"text\"; */\n  {path} = {value};\n}}\n"
+                ),
+            )
+            .unwrap();
+            files.push(file);
+        }
+        (root, files[0].clone(), files[1].clone(), files[2].clone())
+    }
+
+    // INVENTORY: session.12.2
+    #[test]
+    fn the_stale_file_error_names_each_conflict_sorted_by_path() {
+        let (root, first, second, third) = three_file_root("stale-three");
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"mine\"").unwrap();
+        session.set("networking.domain", "\"mine\"").unwrap();
+        session.set("time.timeZone", "\"mine\"").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(
+            &first,
+            "/* @menu displayname = \"a\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"changed\";\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &third,
+            "/* @menu displayname = \"c\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  time.timeZone = \"changed\";\n}\n",
+        )
+        .unwrap();
+        let error = session.apply().unwrap_err();
+        let first_text = first.display().to_string();
+        let second_text = second.display().to_string();
+        let third_text = third.display().to_string();
+        let first_at = error.find(&first_text).expect("first conflict named");
+        let third_at = error.find(&third_text).expect("third conflict named");
+        assert!(first_at < third_at, "{error}");
+        assert!(!error.contains(&second_text), "{error}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.12.4
+    #[test]
+    fn an_unchanged_file_passes_the_fingerprint_check() {
+        let root = staging_root("stale-clean");
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"saved\"").unwrap();
+        assert_eq!(session.apply().unwrap(), 1);
+        assert_eq!(
+            session.record("networking.hostName").unwrap().value,
+            "\"saved\""
+        );
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.12.5
+    #[test]
+    fn a_same_size_file_with_a_new_mtime_is_still_detected() {
+        let root = fixture_root("stale-same-size");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"before\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"mine\"").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"afterx\";\n}\n",
+        )
+        .unwrap();
+        let error = session.apply().unwrap_err();
+        assert!(error.contains("changed on disk"), "{error}");
+        cleanup(&root);
+    }
+
+    fn package_nixd_script() -> &'static str {
+        r#"#!/usr/bin/env python3
+import json
+import sys
+
+def read_message():
+    length = None
+    while True:
+        line = sys.stdin.buffer.readline()
+        if not line:
+            return None
+        line = line.strip()
+        if not line:
+            break
+        if line.lower().startswith(b"content-length:"):
+            length = int(line.split(b":", 1)[1])
+    return json.loads(sys.stdin.buffer.read(length))
+
+def write_message(message):
+    body = json.dumps(message).encode()
+    sys.stdout.buffer.write(b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+    sys.stdout.buffer.flush()
+
+while True:
+    message = read_message()
+    if message is None:
+        break
+    method = message.get("method")
+    if method == "initialize" and "id" in message:
+        write_message({"jsonrpc": "2.0", "id": message["id"], "result": {"capabilities": {}}})
+    elif method == "textDocument/didOpen":
+        uri = message["params"]["textDocument"]["uri"]
+        write_message({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"textDocument": {"uri": uri}, "diagnostics": [{"message": "package does not exist"}]}})
+    elif "id" in message:
+        write_message({"jsonrpc": "2.0", "id": message["id"], "result": None})
+"#
+    }
+
+    // INVENTORY: session.13.2
+    #[test]
+    fn a_package_diagnostic_aborts_the_whole_save() {
+        let _fake = FakeNix::new("#!/bin/sh\nexit 1\n", package_nixd_script());
+        let root = fixture_root("package-diagnostic");
+        let packages = root.join("modules/packages.nix");
+        let system = root.join("modules/system.nix");
+        std::fs::write(
+            &packages,
+            "/* @menu displayname = \"Packages\"; */\n{ ... }: {\n  /* @option widget = \"package\"; */\n  environment.systemPackages = [ pkgs.git ];\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &system,
+            "/* @menu displayname = \"System\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"old\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session
+            .set("environment.systemPackages", "[ pkgs.hello ]")
+            .unwrap();
+        session.set("networking.hostName", "\"new\"").unwrap();
+        let error = session.apply().unwrap_err();
+        nix_settings_gui::nixd::shutdown_nixd();
+        assert!(error.contains("package validation failed"), "{error}");
+        assert!(error.contains("package does not exist"), "{error}");
+        assert!(std::fs::read_to_string(&packages)
+            .unwrap()
+            .contains("[ pkgs.git ]"));
+        assert!(std::fs::read_to_string(&system)
+            .unwrap()
+            .contains("\"old\""));
+        assert_eq!(session.staged().len(), 2);
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.13.4
+    #[test]
+    fn a_successful_save_writes_every_edit_and_rescans() {
+        let root = fixture_root("save-everything");
+        let first = root.join("modules/a.nix");
+        let second = root.join("modules/b.nix");
+        std::fs::write(
+            &first,
+            "/* @menu displayname = \"A\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"a\";\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &second,
+            "/* @menu displayname = \"B\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.domain = \"b\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"new-a\"").unwrap();
+        session.set("networking.domain", "\"new-b\"").unwrap();
+        assert_eq!(session.apply().unwrap(), 2);
+        assert!(std::fs::read_to_string(&first)
+            .unwrap()
+            .contains("networking.hostName = \"new-a\";"));
+        assert!(std::fs::read_to_string(&second)
+            .unwrap()
+            .contains("networking.domain = \"new-b\";"));
+        assert_eq!(
+            session.record("networking.hostName").unwrap().value,
+            "\"new-a\""
+        );
+        assert_eq!(
+            session.record("networking.domain").unwrap().value,
+            "\"new-b\""
+        );
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.13.5
+    #[test]
+    fn a_save_with_no_edits_reports_zero_files() {
+        let root = staging_root("save-zero");
+        let mut session = open(&root);
+        let mut lines = Vec::new();
+        let written = session
+            .apply_with_progress(|line| lines.push(line.to_string()))
+            .unwrap();
+        assert_eq!(written, 0);
+        assert_eq!(lines, vec!["Wrote 0 file(s)".to_string()]);
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.13.6
+    // conflict: apply_with_progress emits the Writing lines before edit::apply
+    // parses the batch, so a later parse failure still follows a Writing line.
+    #[test]
+    fn writing_progress_is_emitted_only_after_all_validation_passes() {
+        let root = fixture_root("save-progress");
+        let first = root.join("modules/a.nix");
+        let second = root.join("modules/b.nix");
+        std::fs::write(
+            &first,
+            "/* @menu displayname = \"A\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.hostName = \"a\";\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &second,
+            "/* @menu displayname = \"B\"; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  networking.domain = \"b\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"new-a\"").unwrap();
+        session.set("networking.domain", "\"unterminated").unwrap();
+        let mut lines = Vec::new();
+        let error = session
+            .apply_with_progress(|line| lines.push(line.to_string()))
+            .unwrap_err();
+        assert!(error.contains("unparseable"), "{error}");
+        assert!(!lines.iter().any(|line| line.starts_with("Wrote")));
+        assert!(
+            lines.iter().any(|line| line.starts_with("Writing")),
+            "{lines:?}"
+        );
+        assert!(std::fs::read_to_string(&first).unwrap().contains("\"a\""));
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.13.7
+    #[test]
+    fn the_staged_map_is_cleared_only_after_a_successful_write() {
+        let root = staging_root("save-keeps-staged");
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"new\"").unwrap();
+        session.set("networking.domain", "\"unterminated").unwrap();
+        assert!(session.apply().is_err());
+        assert_eq!(session.staged().len(), 2);
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.14.1
+    #[test]
+    fn adding_a_user_row_writes_the_full_template() {
+        let root = fixture_root("add-user");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"Users\"; */\n{ ... }: {\n  /* @option widget = \"users\"; */\n  users.users = {\n    alice = { isNormalUser = true; };\n  };\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.add_child("users.users", "bob", None, &[]).unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("bob ="), "{saved}");
+        assert!(saved.contains("isNormalUser = true;"), "{saved}");
+        assert!(
+            saved.contains("extraGroups = [ \"networkmanager\" ];"),
+            "{saved}"
+        );
+        assert!(saved.contains("hashedPassword = null;"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.14.2
+    #[test]
+    fn adding_a_keybind_row_uses_the_declared_bind_schema() {
+        let root = fixture_root("add-keybind");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"Keys\"; */\n{ ... }: {\n  /* @option widget = \"keybinds\"; bindFields = [ \"name\" \"keys\" \"action\" ]; bindFieldTypes = [ \"str\" \"list\" \"str\" ]; bindKeyField = \"name\"; */\n  keybinds = {\n    reload = { name = \"reload\"; keys = [ \"r\" ]; action = \"reload\"; };\n  };\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session
+            .add_child("keybinds", "terminal", None, &[])
+            .unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("name = \"terminal\";"), "{saved}");
+        assert!(saved.contains("keys = [ ];"), "{saved}");
+        assert!(saved.contains("action = \"\";"), "{saved}");
+        assert!(!saved.contains("modifier = [ ];"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.14.3
+    #[test]
+    fn adding_a_monitor_row_uses_the_supplied_mode_and_defaults() {
+        let root = fixture_root("add-monitor");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"Monitors\"; */\n{ ... }: {\n  /* @option widget = \"monitors\"; */\n  monitors = [ ];\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session
+            .add_child("monitors", "primary", Some((2560, 1440, 144.0)), &[])
+            .unwrap();
+        session
+            .add_child("monitors", "secondary", None, &[])
+            .unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("width = 2560;"), "{saved}");
+        assert!(saved.contains("height = 1440;"), "{saved}");
+        assert!(saved.contains("refresh = 144;"), "{saved}");
+        assert!(saved.contains("width = 1920;"), "{saved}");
+        assert!(saved.contains("height = 1080;"), "{saved}");
+        assert!(saved.contains("refresh = 60;"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.14.4
+    #[test]
+    fn adding_a_docker_row_uses_the_configured_field_names() {
+        let root = fixture_root("add-docker");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"Docker\"; */\n{ ... }: {\n  /* @option widget = \"docker\"; imageField = \"imageRef\"; portsField = \"expose\"; volumesField = \"mounts\"; environmentField = \"env\"; autoStartField = \"startOnBoot\"; autoStartDefault = false; */\n  virtualisation.oci-containers.containers = { };\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session
+            .add_child("virtualisation.oci-containers.containers", "web", None, &[])
+            .unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("imageRef = \"\";"), "{saved}");
+        assert!(saved.contains("expose = [ ];"), "{saved}");
+        assert!(saved.contains("mounts = [ ];"), "{saved}");
+        assert!(saved.contains("env = { };"), "{saved}");
+        assert!(saved.contains("startOnBoot = false;"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.14.5
+    #[test]
+    fn adding_to_a_plain_string_list_writes_the_quoted_key() {
+        let root = fixture_root("add-string-list");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"List\"; */\n{ ... }: {\n  /* @option widget = \"list\"; */\n  things = [ \"one\" ];\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.add_child("things", "alpha", None, &[]).unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("\"alpha\""), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.14.6
+    #[test]
+    fn add_refuses_while_staged_edits_exist() {
+        let root = fixture_root("add-staged");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"Users\"; */\n{ ... }: {\n  /* @option widget = \"users\"; */\n  users.users = { alice = { isNormalUser = true; }; };\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"staged\"").unwrap();
+        let error = session
+            .add_child("users.users", "bob", None, &[])
+            .unwrap_err();
+        assert!(error.contains("save or discard"), "{error}");
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("bob ="));
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.14.7
+    #[test]
+    fn add_with_an_empty_attribute_set_key_is_rejected() {
+        let root = fixture_root("add-empty-key");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"Users\"; */\n{ ... }: {\n  /* @option widget = \"users\"; */\n  users.users = { alice = { isNormalUser = true; }; };\n}\n",
+        );
+        let mut session = open(&root);
+        let error = session.add_child("users.users", "", None, &[]).unwrap_err();
+        assert_eq!(error, "row key is required");
+        cleanup(&root);
+    }
+
+    fn users_root(label: &str, table: &str) -> (PathBuf, PathBuf) {
+        let root = fixture_root(label);
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            format!(
+                "/* @menu displayname = \"Users\"; */\n{{ ... }}: {{\n  /* @option widget = \"users\"; */\n  users.users = {table};\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}}\n"
+            ),
+        )
+        .unwrap();
+        (root, file)
+    }
+
+    // INVENTORY: session.15.3
+    #[test]
+    fn a_duplicate_rename_target_is_rejected() {
+        let (root, _) = users_root(
+            "rename-duplicate",
+            "{\n    alice = { isNormalUser = true; };\n    bob = { isNormalUser = true; };\n  }",
+        );
+        let mut session = open(&root);
+        let error = session
+            .rename_child("users.users", "users.users.alice", "bob")
+            .unwrap_err();
+        assert!(error.contains("already exists in this list"), "{error}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.15.4
+    #[test]
+    fn an_invalid_account_name_is_rejected() {
+        let (root, _) = users_root("rename-invalid", "{ alice = { isNormalUser = true; }; }");
+        let mut session = open(&root);
+        let error = session
+            .rename_child("users.users", "users.users.alice", "1bad name")
+            .unwrap_err();
+        assert!(error.contains("is not a valid account name"), "{error}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.15.5
+    #[test]
+    fn renaming_a_nested_row_is_rejected() {
+        let (root, _) = users_root("rename-nested", "{ alice = { isNormalUser = true; }; }");
+        let mut session = open(&root);
+        let error = session
+            .rename_child("users.users", "users.users.alice.nested", "bob")
+            .unwrap_err();
+        assert!(
+            error.contains("only a direct row of the widget can be renamed"),
+            "{error}"
+        );
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.15.6
+    #[test]
+    fn rename_refuses_while_staged_edits_exist() {
+        let (root, _) = users_root("rename-staged", "{ alice = { isNormalUser = true; }; }");
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"staged\"").unwrap();
+        let error = session
+            .rename_child("users.users", "users.users.alice", "bob")
+            .unwrap_err();
+        assert!(error.contains("save or discard"), "{error}");
+        cleanup(&root);
+    }
+
+    fn list_root(label: &str, value: &str) -> (PathBuf, PathBuf) {
+        let root = fixture_root(label);
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            format!(
+                "/* @menu displayname = \"List\"; */\n{{ ... }}: {{\n  /* @option widget = \"list\"; */\n  items = {value};\n}}\n"
+            ),
+        )
+        .unwrap();
+        (root, file)
+    }
+
+    fn order_of(text: &str, first: &str, second: &str) {
+        let first_at = text
+            .find(first)
+            .unwrap_or_else(|| panic!("missing {first}"));
+        let second_at = text
+            .find(second)
+            .unwrap_or_else(|| panic!("missing {second}"));
+        assert!(first_at < second_at, "{text}");
+    }
+
+    // INVENTORY: session.16.2
+    #[test]
+    fn a_positive_offset_moves_a_list_element_back() {
+        let (root, file) = list_root("move-back", "[ \"battery\" \"clock\" \"network\" ]");
+        let mut session = open(&root);
+        session.move_child("items", "items.[0]", 1).unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        order_of(&saved, "\"clock\"", "\"battery\"");
+        order_of(&saved, "\"battery\"", "\"network\"");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.16.3
+    #[test]
+    fn an_offset_past_the_edge_is_rejected() {
+        let (root, _) = list_root("move-edge", "[ \"battery\" \"clock\" ]");
+        let mut session = open(&root);
+        let error = session.move_child("items", "items.[1]", 1).unwrap_err();
+        assert_eq!(error, "the row is already at the edge");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.16.4
+    #[test]
+    fn moving_an_attribute_set_row_is_rejected() {
+        let (root, _) = users_root("move-attrset", "{ alice = { isNormalUser = true; }; }");
+        let mut session = open(&root);
+        let error = session
+            .move_child("users.users", "users.users.alice", 1)
+            .unwrap_err();
+        assert_eq!(error, "only list rows can be moved");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.16.5
+    #[test]
+    fn move_refuses_while_staged_edits_exist() {
+        let (root, _) = list_root("move-staged", "[ \"battery\" \"clock\" ]");
+        let mut session = open(&root);
+        session.set("items", "[ \"staged\" ]").unwrap();
+        let error = session.move_child("items", "items.[0]", 1).unwrap_err();
+        assert!(error.contains("save or discard"), "{error}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.16.6
+    #[test]
+    fn an_offset_of_zero_leaves_the_list_unchanged() {
+        let (root, file) = list_root("move-zero", "[ \"battery\" \"clock\" \"network\" ]");
+        let mut session = open(&root);
+        let before = std::fs::read_to_string(&file).unwrap();
+        session.move_child("items", "items.[1]", 0).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.17.2
+    #[test]
+    fn adding_an_existing_field_updates_instead_of_duplicating() {
+        let (root, file) = users_root(
+            "field-existing",
+            "{\n    alice = { isNormalUser = true; extraGroups = [ \"wheel\" ]; hashedPassword = \"$y$x\"; shell = pkgs.bash; };\n  }",
+        );
+        let mut session = open(&root);
+        session
+            .describe_page_local(&file.display().to_string())
+            .unwrap();
+        session
+            .add_field("users.users.alice", "shell", "pkgs.zsh")
+            .unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(saved.matches("shell =").count(), 1, "{saved}");
+        assert!(saved.contains("shell = pkgs.zsh;"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.17.3
+    #[test]
+    fn adding_a_field_to_a_non_attribute_set_is_rejected() {
+        let (root, _) = list_root("field-list", "[ \"one\" ]");
+        let mut session = open(&root);
+        let error = session.add_field("items", "name", "\"x\"").unwrap_err();
+        assert_eq!(error, "fields can only be added to an attribute set");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.17.4
+    #[test]
+    fn add_field_refuses_while_staged_edits_exist() {
+        let (root, _) = users_root("field-staged", "{ alice = { isNormalUser = true; }; }");
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"staged\"").unwrap();
+        let error = session
+            .add_field("users.users.alice", "shell", "pkgs.zsh")
+            .unwrap_err();
+        assert!(error.contains("save or discard"), "{error}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.17.5
+    #[test]
+    fn an_unusual_field_name_is_quoted() {
+        let (root, file) = users_root("field-quoted", "{ alice = { isNormalUser = true; }; }");
+        let mut session = open(&root);
+        session
+            .describe_page_local(&file.display().to_string())
+            .unwrap();
+        session
+            .add_field("users.users.alice", "weird name", "\"x\"")
+            .unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("\"weird name\" = \"x\";"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.18.2
+    #[test]
+    fn removing_one_list_element_keeps_the_others() {
+        let (root, file) = list_root(
+            "remove-list",
+            "[\n    \"battery\"\n    \"clock\"\n    \"network\"\n  ]",
+        );
+        let mut session = open(&root);
+        session.remove_child("items", "items.[1]").unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("\"battery\""), "{saved}");
+        assert!(saved.contains("\"network\""), "{saved}");
+        assert!(!saved.contains("\"clock\""), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.18.3
+    #[test]
+    fn removing_a_user_also_removes_the_home_manager_entry() {
+        let root = fixture_root("remove-home");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"Users\"; */\n{ ... }: {\n  /* @option widget = \"users\"; */\n  users.users = {\n    alice = { isNormalUser = true; };\n  };\n  home-manager.users = {\n    alice = { home.stateVersion = \"24.05\"; };\n  };\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        session
+            .remove_child("users.users", "users.users.alice")
+            .unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(!saved.contains("alice"), "{saved}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.18.4
+    #[test]
+    fn removing_the_selected_widget_itself_is_rejected() {
+        let (root, _) = users_root("remove-self", "{ alice = { isNormalUser = true; }; }");
+        let mut session = open(&root);
+        let error = session
+            .remove_child("users.users", "users.users")
+            .unwrap_err();
+        assert_eq!(error, "the selected widget itself cannot be removed");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.18.5
+    #[test]
+    fn remove_refuses_while_staged_edits_exist() {
+        let (root, _) = users_root("remove-staged", "{ alice = { isNormalUser = true; }; }");
+        let mut session = open(&root);
+        session.set("networking.hostName", "\"staged\"").unwrap();
+        let error = session
+            .remove_child("users.users", "users.users.alice")
+            .unwrap_err();
+        assert!(error.contains("save or discard"), "{error}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.18.6
+    #[test]
+    fn removing_an_unknown_child_is_rejected() {
+        let (root, _) = users_root("remove-unknown", "{ alice = { isNormalUser = true; }; }");
+        let mut session = open(&root);
+        let error = session
+            .remove_child("users.users", "users.users.ghost")
+            .unwrap_err();
+        assert_eq!(error, "cannot locate the row value");
+        cleanup(&root);
+    }
+
+    fn users_error(root: &Path) -> String {
+        let mut session = open(root);
+        session.set("networking.hostName", "\"staged\"").unwrap();
+        session.apply().unwrap_err()
+    }
+
+    // INVENTORY: session.19.1
+    #[test]
+    fn an_empty_users_set_is_rejected() {
+        let root = fixture_root("users-empty");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"Users\"; */\n{ ... }: {\n  /* @option widget = \"users\"; */\n  users.users = { };\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let error = users_error(&root);
+        assert!(error.contains("At least one user is required"), "{error}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.19.2
+    #[test]
+    fn invalid_account_names_are_rejected() {
+        assert!(!valid_account_name("1alice"));
+        assert!(!valid_account_name("ali ce"));
+        assert!(valid_account_name("alice"));
+        let root = fixture_root("users-names");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"Users\"; */\n{ ... }: {\n  /* @option widget = \"users\"; */\n  users.users = {\n    \"1alice\" = { isNormalUser = true; };\n    \"ali ce\" = { isNormalUser = true; };\n    alice = { isNormalUser = true; };\n  };\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let error = users_error(&root);
+        assert!(error.contains("is invalid"), "{error}");
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.19.3
+    #[test]
+    fn repeated_user_names_are_rejected() {
+        let root = fixture_root("users-duplicate-name");
+        write_module(
+            &root,
+            "system.nix",
+            "/* @menu displayname = \"Users\"; */\n{ ... }: {\n  /* @option widget = \"users\"; */\n  users.users = {\n    alice = { isNormalUser = true; };\n    alice = { isNormalUser = false; };\n  };\n  /* @option widget = \"text\"; */\n  networking.hostName = \"nixos\";\n}\n",
+        );
+        let error = users_error(&root);
+        assert!(error.contains("User names must be unique"), "{error}");
+        cleanup(&root);
+    }
+
+    fn validate_table(label: &str, table: &str) -> Option<String> {
+        let (root, _) = users_root(label, table);
+        let session = open(&root);
+        let record = session.record("users.users").expect("users record");
+        let error = validate_users(record, session.staged());
+        cleanup(&root);
+        error
+    }
+
+    // INVENTORY: session.19.4
+    #[test]
+    fn invalid_and_duplicate_uids_are_rejected() {
+        let root_uid = validate_table(
+            "users-uid-zero",
+            "{ alice = { isNormalUser = true; extraGroups = [ \"wheel\" ]; hashedPassword = \"$y$x\"; uid = 0; }; }",
+        )
+        .expect("root uid error");
+        assert!(root_uid.contains("UID for alice"), "{root_uid}");
+        assert!(root_uid.contains("positive number"), "{root_uid}");
+
+        let non_number = validate_table(
+            "users-uid-text",
+            "{ alice = { isNormalUser = true; extraGroups = [ \"wheel\" ]; hashedPassword = \"$y$x\"; uid = \"abc\"; }; }",
+        )
+        .expect("non numeric uid error");
+        assert!(non_number.contains("UID for alice"), "{non_number}");
+
+        let duplicate = validate_table(
+            "users-uid-duplicate",
+            "{\n    alice = { isNormalUser = true; extraGroups = [ \"wheel\" ]; hashedPassword = \"$y$x\"; uid = 1000; };\n    bob = { isNormalUser = true; extraGroups = [ \"wheel\" ]; hashedPassword = \"$y$x\"; uid = 1000; };\n  }",
+        )
+        .expect("duplicate uid error");
+        assert!(
+            duplicate.contains("used by both alice and bob"),
+            "{duplicate}"
+        );
+
+        let accepted = validate_table(
+            "users-uid-ok",
+            "{ alice = { isNormalUser = true; extraGroups = [ \"wheel\" ]; hashedPassword = \"$y$x\"; uid = 1000; }; }",
+        );
+        assert!(accepted.is_none(), "{accepted:?}");
+    }
+
+    // INVENTORY: session.19.5
+    #[test]
+    fn a_non_package_shell_is_rejected() {
+        let error = validate_table(
+            "users-shell",
+            "{ alice = { isNormalUser = true; extraGroups = [ \"wheel\" ]; hashedPassword = \"$y$x\"; shell = \"/bin/bash\"; }; }",
+        )
+        .expect("shell error");
+        assert!(error.contains("pkgs.*"), "{error}");
+    }
+
+    fn limitation_root(label: &str) -> PathBuf {
+        let root = fixture_root(label);
+        std::fs::write(
+            root.join("modules/plain.nix"),
+            "/* @menu displayname = \"Plain\"; */\n{ lib, ... }: {\n  /* @option widget = \"text\"; */\n  i18n.defaultLocale = \"en_US.UTF-8\";\n  config = [\n    {\n      /* @option widget = \"text\"; */\n      networking.listOption = \"hidden\";\n    }\n  ];\n  config2 = lib.optionalAttrs true {\n    /* @option widget = \"text\"; */\n    networking.optionalOption = \"hidden\";\n  };\n  config3 = map (name: {\n    /* @option widget = \"text\"; */\n    networking.domain = name;\n  }) [ \"hidden-map\" ];\n}\n",
+        )
+        .unwrap();
+        root
+    }
+
+    // INVENTORY: session.20.3
+    #[test]
+    fn annotations_inside_a_list_map_or_optional_attrs_are_invisible() {
+        let root = limitation_root("limitation-list");
+        let session = open(&root);
+        let paths: Vec<String> = session.records().map(|record| record.path()).collect();
+        assert!(!paths.iter().any(|path| path == "networking.listOption"));
+        assert!(!paths.iter().any(|path| path == "networking.optionalOption"));
+        assert!(!paths.iter().any(|path| path == "networking.domain"));
+        assert!(paths.iter().any(|path| path == "i18n.defaultLocale"));
+        cleanup(&root);
+    }
+
+    // INVENTORY: session.21.5
+    #[test]
+    fn a_hidden_menu_stays_scanned_and_is_flagged() {
+        let root = fixture_root("hidden-menu");
+        let file = root.join("modules/system.nix");
+        std::fs::write(
+            &file,
+            "/* @menu displayname = \"Hidden\"; hidden = true; */\n{ ... }: {\n  /* @option widget = \"text\"; */\n  services.hidden = \"value\";\n}\n",
+        )
+        .unwrap();
+        let mut session = open(&root);
+        assert_eq!(session.menus().len(), 1);
+        assert!(session.menus()[0].spec.hidden);
+        let page = crate::api::page_json(&session.menus()[0]);
+        assert_eq!(page["hidden"], true);
+        assert!(session.record("services.hidden").is_some());
+        let descriptors = session
+            .describe_page_local(&file.display().to_string())
+            .unwrap();
+        assert_eq!(descriptors.len(), 1);
+        cleanup(&root);
     }
 }

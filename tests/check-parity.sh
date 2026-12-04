@@ -8,10 +8,12 @@ widgets="$root/tests/widget-names.txt"
 docs="$root/docs/widgets.md"
 control="$root/frontend/packages/ui/src/lib/components/Control.svelte"
 
+# INVENTORY: checks.2.5
 test -f "$widgets"
 test -f "$docs"
 test -f "$control"
 
+# INVENTORY: checks.2.1
 while IFS= read -r name; do
   [ -z "$name" ] && continue
   grep -Fq "\`$name\`" "$docs" || {
@@ -20,6 +22,7 @@ while IFS= read -r name; do
   }
 done < "$widgets"
 
+# INVENTORY: checks.2.2
 retired=(
   tableattrset
   tablelist
@@ -35,10 +38,13 @@ for name in "${retired[@]}"; do
   fi
 done
 
+# INVENTORY: checks.2.3
 grep -Fq 'table-attrset' "$control"
 grep -Fq 'icon-theme' "$control"
 grep -Fq 'nixos-modules' "$control"
+# INVENTORY: checks.2.4
 grep -Fq '"widget": record.spec.widget.map(crate::render::widget_name)' \
   "$root/engine/src/api/json.rs"
 
+# INVENTORY: checks.2.6
 echo "parity widget names are documented and kebab-cased"

@@ -183,7 +183,7 @@ input[type="color"] {
   background: var(--surface);
 }
 
-label {
+label:where(:not(.switch):not(.field-label)) {
   display: grid;
   gap: 0.35rem;
 }
@@ -471,6 +471,19 @@ label {
   border-bottom: 0;
 }
 
+.control-host {
+  min-width: 0;
+  margin-left: var(--control-depth, 0);
+}
+
+.control-host.compact {
+  margin-left: 0;
+}
+
+.control-host.compact .field-label {
+  padding-left: var(--control-depth, 0);
+}
+
 .field.compact {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -479,15 +492,33 @@ label {
 }
 
 .field.compact .field-label {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  min-width: 0;
   font-weight: 500;
 }
 
 .field.compact .field-control {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  min-width: 0;
   margin-top: 0;
 }
 
-.field.compact .field-help,
+.control-host.compact[data-widget="switch"] .field-control {
+  justify-self: end;
+}
+
 .field.compact .details-toggle {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: start;
+}
+
+.field.compact .field-help,
+.field.compact .field-origin {
   grid-column: 1 / -1;
 }
 

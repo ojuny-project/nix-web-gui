@@ -5,7 +5,7 @@
   export let onchange: (value: boolean) => void;
 </script>
 
-<label class="switch" class:disabled>
+<span class="switch" class:disabled>
   <input
     {id}
     type="checkbox"
@@ -14,4 +14,4 @@
     onchange={(event) => onchange(event.currentTarget.checked)}
   />
   <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-</label>
+</span>

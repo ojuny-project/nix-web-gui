@@ -160,12 +160,10 @@ pub fn serialize(record: &Record, widget: WidgetKind, value: &Value) -> Result<S
         WidgetKind::Raw => Ok(string_value(value)?.to_string()),
         // Structured widgets fall back to a raw Nix editor until their
         // dedicated renderer lands. The browser sends the text verbatim.
-        other => value.as_str().map(str::to_string).ok_or_else(|| {
-            format!(
-                "widget {} needs a structured state",
-                widget_name(other)
-            )
-        }),
+        other => value
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| format!("widget {} needs a structured state", widget_name(other))),
     }
 }
 
@@ -276,7 +274,8 @@ pub fn serialize_mounts(record: &Record, value: &Value) -> Result<String, String
     Ok(nix_settings_gui::mounts::serialize_file_systems(&mounts))
 }
 
-pub fn serialize_table(record: &Record, list: bool, value: &Value) -> Result<String, String> {    let rows = value
+pub fn serialize_table(record: &Record, list: bool, value: &Value) -> Result<String, String> {
+    let rows = value
         .get("rows")
         .and_then(Value::as_array)
         .ok_or_else(|| "table value must contain rows".to_string())?;
@@ -291,7 +290,10 @@ pub fn serialize_table(record: &Record, list: bool, value: &Value) -> Result<Str
         let object = row
             .as_object()
             .ok_or_else(|| "table row must be an object".to_string())?;
-        let key = object.get("key").and_then(Value::as_str).unwrap_or_default();
+        let key = object
+            .get("key")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let fields = object
             .get("fields")
             .and_then(Value::as_object)
@@ -313,7 +315,11 @@ pub fn serialize_table(record: &Record, list: bool, value: &Value) -> Result<Str
                 continue;
             }
             let raw = is_raw_expression(raw_expressions, column);
-            body.push(format!("{} = {};", quote(column), table_cell("", cell, raw)?));
+            body.push(format!(
+                "{} = {};",
+                quote(column),
+                table_cell("", cell, raw)?
+            ));
         }
         let body = body.join(" ");
         let comment = row_comment(object);
@@ -355,10 +361,7 @@ fn row_comment(row: &serde_json::Map<String, Value>) -> String {
                 .map(string_literal)
                 .collect();
             if !values.is_empty() {
-                parts.push(format!(
-                    "visibleWhen.equals = [ {} ];",
-                    values.join(" ")
-                ));
+                parts.push(format!("visibleWhen.equals = [ {} ];", values.join(" ")));
             }
         }
         if let Some(not_equals) = visibility.get("notEquals").and_then(Value::as_str) {
@@ -437,7 +440,10 @@ pub fn expr_literal(raw: &str) -> String {
     if text.is_empty() {
         return "\"\"".to_string();
     }
-    let parsed = rnix::Root::parse(text).ok().ok().and_then(|root| root.expr());
+    let parsed = rnix::Root::parse(text)
+        .ok()
+        .ok()
+        .and_then(|root| root.expr());
     if parsed.is_some() {
         text.to_string()
     } else {
@@ -525,7 +531,10 @@ pub fn list_literal(items: &[String], _packages: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
+    // INVENTORY: render.7.5
+    // INVENTORY: render.12.6
     #[test]
     fn serializes_basic_widgets() {
         let record = Record::default();
@@ -538,7 +547,12 @@ mod tests {
             "\"hello\""
         );
         assert_eq!(
-            serialize(&record, WidgetKind::Multiline, &Value::String("a\nb".into())).unwrap(),
+            serialize(
+                &record,
+                WidgetKind::Multiline,
+                &Value::String("a\nb".into())
+            )
+            .unwrap(),
             "''\na\nb\n''"
         );
         assert_eq!(
@@ -560,6 +574,9 @@ mod tests {
         );
     }
 
+    // INVENTORY: render.8.4
+    // INVENTORY: render.8.5
+    // INVENTORY: render.8.6
     #[test]
     fn serializes_table_rows() {
         let mut record = Record::default();
@@ -616,6 +633,8 @@ mod tests {
         assert!(!table_cell_is_raw("\"one\""));
     }
 
+    // INVENTORY: render.9.1
+    // INVENTORY: render.9.2
     #[test]
     fn preserves_table_item_directives() {
         let mut record = Record::default();
@@ -643,6 +662,9 @@ mod tests {
         assert_eq!(choice_literal("42"), "42");
     }
 
+    // INVENTORY: render.5.1
+    // INVENTORY: render.5.3
+    // INVENTORY: render.5.5
     #[test]
     fn emits_kebab_case_widget_names() {
         assert_eq!(widget_name(WidgetKind::TableAttrset), "table-attrset");
@@ -652,11 +674,15 @@ mod tests {
             "horizontal-submodule"
         );
         assert_eq!(widget_name(WidgetKind::IconTheme), "icon-theme");
-        assert_eq!(widget_name(WidgetKind::GridConfiguration), "grid-configuration");
+        assert_eq!(
+            widget_name(WidgetKind::GridConfiguration),
+            "grid-configuration"
+        );
         assert_eq!(widget_name(WidgetKind::NixosModules), "nixos-modules");
         assert_eq!(widget_name(WidgetKind::Switch), "switch");
     }
 
+    // INVENTORY: render.7.4
     #[test]
     fn serializes_string_and_raw_widgets() {
         let record = Record::default();
@@ -705,6 +731,8 @@ mod tests {
         }
     }
 
+    // INVENTORY: render.6.1
+    // INVENTORY: render.6.4
     #[test]
     fn widget_names_round_trip_through_the_parser() {
         let kinds = [
@@ -756,6 +784,7 @@ mod tests {
         }
     }
 
+    // INVENTORY: render.10.6
     #[test]
     fn serializes_mount_rows_and_preserves_extras() {
         let mut record = Record::default();
@@ -771,6 +800,8 @@ mod tests {
         assert!(nix.contains("label = \"data\""), "{nix}");
     }
 
+    // INVENTORY: render.10.4
+    // INVENTORY: render.10.5
     #[test]
     fn rejects_protected_and_duplicate_mountpoints() {
         let record = Record::default();
@@ -783,12 +814,581 @@ mod tests {
         assert!(serialize_mounts(&record, &duplicate).is_err());
     }
 
+    // INVENTORY: render.1.1
     #[test]
     fn picks_the_declared_widget_first() {
         let mut record = Record::default();
         record.value = "true".into();
         record.spec.widget = Some(WidgetKind::Text);
         assert_eq!(choose_widget(&record, None), WidgetKind::Text);
+    }
+
+    // INVENTORY: render.1.2
+    #[test]
+    fn explicit_horizontal_spin_becomes_slider() {
+        let mut record = Record::default();
+        record.spec.widget = Some(WidgetKind::Spin);
+        record.spec.min = Some(0.0);
+        record.spec.max = Some(10.0);
+        record.spec.horizontal = true;
+        assert_eq!(choose_widget(&record, None), WidgetKind::Slider);
+    }
+
+    // INVENTORY: render.1.3
+    #[test]
+    fn explicit_list_needs_a_list_literal() {
+        let mut record = Record::default();
+        record.spec.widget = Some(WidgetKind::List);
+        record.value = "\"not-a-list\"".into();
+        assert_eq!(choose_widget(&record, None), WidgetKind::Raw);
+    }
+
+    // INVENTORY: render.1.4
+    #[test]
+    fn explicit_packages_needs_a_list_literal() {
+        let mut record = Record::default();
+        record.spec.widget = Some(WidgetKind::Packages);
+        record.value = "pkgs.git".into();
+        assert_eq!(choose_widget(&record, None), WidgetKind::Raw);
+    }
+
+    // INVENTORY: render.1.5
+    #[test]
+    fn explicit_vertical_spin_stays_spin() {
+        let mut record = Record::default();
+        record.spec.widget = Some(WidgetKind::Spin);
+        record.spec.min = Some(0.0);
+        record.spec.max = Some(10.0);
+        record.spec.horizontal = false;
+        assert_eq!(choose_widget(&record, None), WidgetKind::Spin);
+    }
+
+    // INVENTORY: render.2.1
+    #[test]
+    fn imports_from_nixos_origin() {
+        let mut record = Record::default();
+        record.segments = vec!["imports".into()];
+        record.origin = "modules.nixos.audio".into();
+        record.value = "[ ]".into();
+        assert_eq!(choose_widget(&record, None), WidgetKind::NixosModules);
+    }
+
+    // INVENTORY: render.2.2
+    #[test]
+    fn imports_from_home_origin() {
+        let mut record = Record::default();
+        record.segments = vec!["imports".into()];
+        record.origin = "modules.homeManager.shell".into();
+        record.value = "[ ]".into();
+        assert_eq!(choose_widget(&record, None), WidgetKind::HmModules);
+    }
+
+    // INVENTORY: render.2.3
+    #[test]
+    fn origin_only_applies_to_imports() {
+        let mut record = Record::default();
+        record.segments = vec!["services".into(), "foo".into()];
+        record.origin = "modules.nixos.audio".into();
+        record.value = "[ ]".into();
+        assert_eq!(choose_widget(&record, None), WidgetKind::List);
+    }
+
+    // INVENTORY: render.2.4
+    #[test]
+    fn imports_without_module_origin() {
+        let mut record = Record::default();
+        record.segments = vec!["imports".into()];
+        record.origin = "other".into();
+        record.value = "[ ]".into();
+        assert_eq!(choose_widget(&record, None), WidgetKind::List);
+    }
+
+    // INVENTORY: render.3.1
+    #[test]
+    fn type_one_of_is_dropdown() {
+        assert_eq!(
+            choose_widget(&Record::default(), Some("one of [\"a\" \"b\"]")),
+            WidgetKind::Dropdown
+        );
+    }
+
+    // INVENTORY: render.3.2
+    #[test]
+    fn type_list_of_package_is_packages() {
+        assert_eq!(
+            choose_widget(&Record::default(), Some("list of package")),
+            WidgetKind::Packages
+        );
+    }
+
+    // INVENTORY: render.3.3
+    #[test]
+    fn type_list_is_list() {
+        assert_eq!(
+            choose_widget(&Record::default(), Some("list of string")),
+            WidgetKind::List
+        );
+    }
+
+    // INVENTORY: render.3.4
+    #[test]
+    fn type_package_is_package() {
+        assert_eq!(
+            choose_widget(&Record::default(), Some("package")),
+            WidgetKind::Package
+        );
+    }
+
+    // INVENTORY: render.3.5
+    #[test]
+    fn type_path_is_path() {
+        assert_eq!(
+            choose_widget(&Record::default(), Some("path")),
+            WidgetKind::Path
+        );
+    }
+
+    // INVENTORY: render.3.6
+    #[test]
+    fn type_bool_is_switch() {
+        assert_eq!(
+            choose_widget(&Record::default(), Some("bool")),
+            WidgetKind::Switch
+        );
+    }
+
+    // INVENTORY: render.3.7
+    #[test]
+    fn numeric_types_are_spin() {
+        for type_str in ["int", "float", "number"] {
+            assert_eq!(
+                choose_widget(&Record::default(), Some(type_str)),
+                WidgetKind::Spin,
+                "type {type_str} did not become spin"
+            );
+        }
+    }
+
+    // INVENTORY: render.3.8
+    #[test]
+    fn composite_types_are_submodule() {
+        for type_str in ["submodule", "attribute set", "attrs"] {
+            assert_eq!(
+                choose_widget(&Record::default(), Some(type_str)),
+                WidgetKind::Submodule,
+                "type {type_str} did not become submodule"
+            );
+        }
+    }
+
+    // INVENTORY: render.3.9
+    #[test]
+    fn unknown_types_return_none() {
+        assert_eq!(widget_from_type("unheard-of"), None);
+    }
+
+    // INVENTORY: render.4.1
+    #[test]
+    fn boolean_value_is_switch() {
+        let mut record = Record::default();
+        record.value = "true".into();
+        assert_eq!(choose_widget(&record, None), WidgetKind::Switch);
+    }
+
+    // INVENTORY: render.4.2
+    #[test]
+    fn numeric_values_are_spin() {
+        for value in ["42", "3.5"] {
+            let mut record = Record::default();
+            record.value = value.into();
+            assert_eq!(choose_widget(&record, None), WidgetKind::Spin);
+        }
+    }
+
+    // INVENTORY: render.4.3
+    #[test]
+    fn string_value_is_text() {
+        let mut record = Record::default();
+        record.value = "\"hello\"".into();
+        assert_eq!(choose_widget(&record, None), WidgetKind::Text);
+    }
+
+    // INVENTORY: render.4.4
+    #[test]
+    fn list_value_is_list() {
+        let mut record = Record::default();
+        record.value = "[ \"a\" \"b\" ]".into();
+        assert_eq!(choose_widget(&record, None), WidgetKind::List);
+    }
+
+    // INVENTORY: render.4.5
+    #[test]
+    fn attrset_value_is_submodule() {
+        let mut record = Record::default();
+        record.value = "{ a = 1; }".into();
+        assert_eq!(choose_widget(&record, None), WidgetKind::Submodule);
+    }
+
+    // INVENTORY: render.4.6
+    #[test]
+    fn other_values_are_raw() {
+        for value in ["null", "x: x"] {
+            let mut record = Record::default();
+            record.value = value.into();
+            assert_eq!(choose_widget(&record, None), WidgetKind::Raw);
+        }
+    }
+
+    // INVENTORY: render.5.2
+    #[test]
+    fn icon_and_cursor_are_kebab_case() {
+        assert_eq!(widget_name(WidgetKind::IconTheme), "icon-theme");
+        assert_eq!(widget_name(WidgetKind::CursorTheme), "cursor-theme");
+    }
+
+    // INVENTORY: render.5.4
+    #[test]
+    fn module_kinds_are_kebab_case() {
+        assert_eq!(widget_name(WidgetKind::NixosModules), "nixos-modules");
+        assert_eq!(widget_name(WidgetKind::HmModules), "hm-modules");
+    }
+
+    // INVENTORY: render.6.2
+    #[test]
+    fn parse_accepts_concatenated_names() {
+        assert_eq!(
+            parse_widget("gridconfiguration"),
+            Some(WidgetKind::GridConfiguration)
+        );
+    }
+
+    // INVENTORY: render.6.3
+    #[test]
+    fn parse_rejects_unknown_names() {
+        assert_eq!(parse_widget("teleporter"), None);
+    }
+
+    // INVENTORY: render.6.5
+    #[test]
+    fn parse_ignores_the_letter_case() {
+        assert_eq!(parse_widget("Switch"), Some(WidgetKind::Switch));
+        assert_eq!(parse_widget("SWITCH"), Some(WidgetKind::Switch));
+    }
+
+    // INVENTORY: render.7.1
+    #[test]
+    fn switch_value_validation() {
+        let record = Record::default();
+        assert_eq!(
+            serialize(&record, WidgetKind::Switch, &Value::Bool(true)).unwrap(),
+            "true"
+        );
+        assert_eq!(
+            serialize(&record, WidgetKind::Switch, &Value::String("true".into())).unwrap(),
+            "true"
+        );
+        assert_eq!(
+            serialize(&record, WidgetKind::Switch, &Value::Bool(false)).unwrap(),
+            "false"
+        );
+        assert_eq!(
+            serialize(&record, WidgetKind::Switch, &Value::String("yes".into())).unwrap(),
+            "false"
+        );
+    }
+
+    // INVENTORY: render.7.2
+    #[test]
+    fn choice_literal_rules() {
+        for raw in ["true", "false", "null", "42"] {
+            assert_eq!(choice_literal(raw), raw);
+        }
+        assert_eq!(choice_literal("word"), "\"word\"");
+    }
+
+    // INVENTORY: render.7.3
+    #[test]
+    fn spin_digits_inference() {
+        let mut declared = Record::default();
+        declared.spec.digits = Some(2);
+        assert_eq!(
+            serialize(&declared, WidgetKind::Spin, &json!(1.5)).unwrap(),
+            "1.50"
+        );
+        let mut scanned = Record::default();
+        scanned.value = "1.25".into();
+        assert_eq!(
+            serialize(&scanned, WidgetKind::Spin, &json!(1.25)).unwrap(),
+            "1.25"
+        );
+    }
+
+    // INVENTORY: render.7.6
+    #[test]
+    fn path_literal_rules() {
+        assert_eq!(path_literal("./x"), "./x");
+        assert_eq!(path_literal("../y"), "../y");
+        assert_eq!(path_literal("/z"), "/z");
+        assert_eq!(path_literal("plain"), "\"plain\"");
+    }
+
+    // INVENTORY: render.7.7
+    #[test]
+    fn package_literal_rules() {
+        assert_eq!(package_literal("git"), "pkgs.git");
+        assert_eq!(package_literal("pkgs.custom.thing"), "pkgs.custom.thing");
+    }
+
+    // INVENTORY: render.7.8
+    #[test]
+    fn list_literal_rules() {
+        let items = vec![
+            "pkgs.git".to_string(),
+            "\"word\"".to_string(),
+            "\"\"".to_string(),
+        ];
+        assert_eq!(list_literal(&items, false), "[ pkgs.git \"word\" ]");
+    }
+
+    // INVENTORY: render.8.1
+    #[test]
+    fn table_requires_rows() {
+        let mut record = Record::default();
+        record.spec.columns = Some(vec!["name".into()]);
+        let error = serialize_table(&record, false, &json!({})).unwrap_err();
+        assert!(error.contains("table value must contain rows"), "{error}");
+    }
+
+    // INVENTORY: render.8.2
+    #[test]
+    fn table_requires_columns() {
+        let record = Record::default();
+        let value = json!({"rows": [{"key": "one", "fields": {}}]});
+        let error = serialize_table(&record, false, &value).unwrap_err();
+        assert!(error.contains("table has no columns"), "{error}");
+    }
+
+    // INVENTORY: render.8.3
+    #[test]
+    fn attrset_table_row_shape() {
+        let mut record = Record::default();
+        record.spec.columns = Some(vec!["name".into()]);
+        let value = json!({"rows": [{"key": "alice", "fields": {"name": "Alice"}}]});
+        assert_eq!(
+            serialize_table(&record, false, &value).unwrap(),
+            "{ \"alice\" = { \"name\" = \"Alice\"; }; }"
+        );
+    }
+
+    // INVENTORY: render.8.7
+    #[test]
+    fn table_writes_empty_and_null_cells() {
+        let mut record = Record::default();
+        record.spec.columns = Some(vec!["note".into(), "missing".into()]);
+        let value = json!({"rows": [{"key": "one", "fields": {"note": "", "missing": null}}]});
+        let rendered = serialize_table(&record, false, &value).unwrap();
+        assert!(rendered.contains("\"note\" = \"\";"), "{rendered}");
+        assert!(rendered.contains("\"missing\" = null;"), "{rendered}");
+    }
+
+    // INVENTORY: render.9.3
+    #[test]
+    fn table_item_equals_any() {
+        let mut record = Record::default();
+        record.spec.columns = Some(vec!["name".into()]);
+        let value = json!({"rows": [{
+            "key": "one",
+            "visibleWhen": {"path": "services.demo", "equalsAny": ["a", "b"]},
+            "fields": {"name": "one"}
+        }]});
+        let rendered = serialize_table(&record, false, &value).unwrap();
+        assert!(
+            rendered.contains("visibleWhen.equals = [ \"a\" \"b\" ];"),
+            "{rendered}"
+        );
+    }
+
+    // INVENTORY: render.9.4
+    #[test]
+    fn table_item_not_equals() {
+        let mut record = Record::default();
+        record.spec.columns = Some(vec!["name".into()]);
+        let value = json!({"rows": [{
+            "key": "one",
+            "visibleWhen": {"notEquals": "off"},
+            "fields": {"name": "one"}
+        }]});
+        let rendered = serialize_table(&record, false, &value).unwrap();
+        assert!(
+            rendered.contains("visibleWhen.notEquals = off;"),
+            "{rendered}"
+        );
+    }
+
+    // INVENTORY: render.9.5
+    #[test]
+    fn table_item_without_directives() {
+        let mut record = Record::default();
+        record.spec.columns = Some(vec!["name".into()]);
+        let value = json!({"rows": [{"key": "one", "fields": {"name": "one"}}]});
+        let rendered = serialize_table(&record, false, &value).unwrap();
+        assert!(!rendered.contains("@table-item"), "{rendered}");
+    }
+
+    // INVENTORY: render.9.6
+    #[test]
+    fn new_table_row_is_visible() {
+        let mut record = Record::default();
+        record.spec.columns = Some(vec!["name".into()]);
+        let value = json!({"rows": [{"key": "one", "hidden": false, "fields": {"name": "one"}}]});
+        let rendered = serialize_table(&record, false, &value).unwrap();
+        assert!(!rendered.contains("hidden = true"), "{rendered}");
+    }
+
+    // INVENTORY: render.10.1
+    #[test]
+    fn mounts_require_rows() {
+        let record = Record::default();
+        let error = serialize_mounts(&record, &json!({})).unwrap_err();
+        assert!(error.contains("mount value must contain rows"), "{error}");
+    }
+
+    // INVENTORY: render.10.2
+    #[test]
+    fn mounts_require_a_mountpoint() {
+        let record = Record::default();
+        let value = json!({"rows": [{"key": "", "device": "/dev/sda1"}]});
+        let error = serialize_mounts(&record, &value).unwrap_err();
+        assert!(error.contains("every mount needs a mountpoint"), "{error}");
+    }
+
+    // INVENTORY: render.10.3
+    #[test]
+    fn mounts_require_absolute_paths() {
+        let record = Record::default();
+        let value = json!({"rows": [{"key": "mnt/data", "device": "/dev/sda1"}]});
+        let error = serialize_mounts(&record, &value).unwrap_err();
+        assert!(error.contains("not an absolute path"), "{error}");
+    }
+
+    // INVENTORY: render.10.7
+    #[test]
+    fn mount_serializes_all_fields() {
+        let record = Record::default();
+        let value = json!({"rows": [{
+            "key": "/mnt/data",
+            "device": "/dev/sdb1",
+            "fsType": "ext4",
+            "options": ["rw"],
+            "neededForBoot": true
+        }]});
+        let rendered = serialize_mounts(&record, &value).unwrap();
+        assert!(rendered.contains("/mnt/data"), "{rendered}");
+        assert!(rendered.contains("/dev/sdb1"), "{rendered}");
+        assert!(rendered.contains("ext4"), "{rendered}");
+        assert!(rendered.contains("rw"), "{rendered}");
+        assert!(rendered.contains("neededForBoot = true"), "{rendered}");
+    }
+
+    // INVENTORY: render.11.1
+    #[test]
+    fn initial_boolean_literals() {
+        assert_eq!(literal_for_widget(WidgetKind::Switch, ""), "false");
+        assert_eq!(literal_for_widget(WidgetKind::Switch, "true"), "true");
+        assert_eq!(literal_for_widget(WidgetKind::SecureBoot, ""), "false");
+    }
+
+    // INVENTORY: render.11.2
+    #[test]
+    fn initial_numeric_literals() {
+        assert_eq!(literal_for_widget(WidgetKind::Spin, "4"), "4");
+        assert_eq!(literal_for_widget(WidgetKind::Slider, ""), "0");
+    }
+
+    // INVENTORY: render.11.3
+    #[test]
+    fn initial_string_literals() {
+        for widget in [
+            WidgetKind::Text,
+            WidgetKind::Multiline,
+            WidgetKind::Color,
+            WidgetKind::Font,
+            WidgetKind::IconTheme,
+            WidgetKind::CursorTheme,
+            WidgetKind::Facter,
+        ] {
+            assert_eq!(literal_for_widget(widget, ""), "\"\"");
+        }
+    }
+
+    // INVENTORY: render.11.5
+    #[test]
+    fn initial_media_literals() {
+        assert_eq!(literal_for_widget(WidgetKind::Wallpaper, "null"), "null");
+        assert_eq!(
+            literal_for_widget(WidgetKind::File, "./wall.png"),
+            "./wall.png"
+        );
+    }
+
+    // INVENTORY: render.11.6
+    #[test]
+    fn initial_choice_literals() {
+        assert_eq!(literal_for_widget(WidgetKind::Dropdown, "true"), "true");
+        assert_eq!(literal_for_widget(WidgetKind::Radio, "42"), "42");
+    }
+
+    // INVENTORY: render.11.7
+    #[test]
+    fn initial_composite_literals() {
+        assert_eq!(literal_for_widget(WidgetKind::Packages, ""), "[]");
+        assert_eq!(literal_for_widget(WidgetKind::Users, ""), "{ }");
+    }
+
+    // INVENTORY: render.11.8
+    #[test]
+    fn initial_expression_literals() {
+        for widget in [
+            WidgetKind::TableAttrset,
+            WidgetKind::Mounts,
+            WidgetKind::Menu,
+            WidgetKind::Bar,
+            WidgetKind::Dock,
+            WidgetKind::GridConfiguration,
+        ] {
+            assert_eq!(literal_for_widget(widget, ""), "\"\"");
+        }
+    }
+
+    // INVENTORY: render.12.2
+    #[test]
+    fn package_expression_is_preserved() {
+        assert_eq!(
+            package_literal("lib.getExe pkgs.foo"),
+            "lib.getExe pkgs.foo"
+        );
+    }
+
+    // INVENTORY: render.12.3
+    #[test]
+    fn path_expression_rules() {
+        assert_eq!(path_literal("./x"), "./x");
+        assert_eq!(path_literal("../y"), "../y");
+        assert_eq!(path_literal("/z"), "/z");
+        assert_eq!(path_literal("plain"), "\"plain\"");
+    }
+
+    // INVENTORY: render.12.4
+    #[test]
+    fn list_expression_and_string() {
+        let items = vec!["pkgs.git".to_string(), "\"word\"".to_string()];
+        assert_eq!(list_literal(&items, false), "[ pkgs.git \"word\" ]");
+    }
+
+    // INVENTORY: render.12.5
+    #[test]
+    fn empty_list_literal() {
+        assert_eq!(list_literal(&[], false), "[]");
     }
 }
 
@@ -847,12 +1447,17 @@ pub fn literal_for_widget(widget: WidgetKind, value: &str) -> String {
 mod literal_tests {
     use super::*;
 
+    // INVENTORY: render.11.4
+    // INVENTORY: render.12.1
     #[test]
     fn renders_initial_values_for_add_option() {
         assert_eq!(literal_for_widget(WidgetKind::Switch, "true"), "true");
         assert_eq!(literal_for_widget(WidgetKind::Text, "hello"), "\"hello\"");
         assert_eq!(literal_for_widget(WidgetKind::Package, "git"), "pkgs.git");
-        assert_eq!(literal_for_widget(WidgetKind::Dropdown, "gnome"), "\"gnome\"");
+        assert_eq!(
+            literal_for_widget(WidgetKind::Dropdown, "gnome"),
+            "\"gnome\""
+        );
         assert_eq!(literal_for_widget(WidgetKind::Path, "/tmp/x"), "/tmp/x");
     }
 }

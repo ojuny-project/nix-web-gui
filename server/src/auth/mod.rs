@@ -139,6 +139,24 @@ pub fn require_allowed_group(username: &str, allowed: &[String]) -> Result<(), A
 mod tests {
     use super::*;
 
+    fn dev_config(password: Option<&str>) -> AppConfig {
+        AppConfig {
+            listen: "127.0.0.1:0".parse().unwrap(),
+            static_dir: ".".into(),
+            theme_file: "/tmp/theme".into(),
+            flake: None,
+            startup_page: None,
+            pam_service: "no-such-service".into(),
+            allowed_groups: vec!["no-such-group".into()],
+            dev_auth: true,
+            dev_password: password.map(str::to_string),
+            session_ttl: std::time::Duration::from_secs(60),
+            max_sessions: 8,
+            secure_cookie: false,
+        }
+    }
+
+    // INVENTORY: auth.3.2
     #[test]
     fn dev_auth_requires_the_configured_password() {
         let config = AppConfig {
@@ -159,6 +177,9 @@ mod tests {
         assert!(authenticate(&config, "den", "wrong").is_err());
     }
 
+    // INVENTORY: auth.4.1
+    // INVENTORY: auth.4.3
+    // INVENTORY: auth.4.4
     #[test]
     fn locks_out_after_repeated_failures() {
         let throttle = LoginThrottle::new();
@@ -170,5 +191,90 @@ mod tests {
         assert!(throttle.check("bob").is_none());
         throttle.success("alice");
         assert!(throttle.check("alice").is_none());
+    }
+
+    // INVENTORY: auth.3.1
+    #[test]
+    fn dev_auth_accepts_any_username() {
+        let config = dev_config(Some("demo"));
+        assert!(authenticate(&config, "someone-else", "demo").is_ok());
+        assert!(authenticate(&config, "den", "demo").is_ok());
+    }
+
+    // INVENTORY: auth.3.3
+    #[test]
+    fn dev_auth_without_password_rejects() {
+        let config = dev_config(None);
+        for password in ["", "demo", "anything"] {
+            assert!(authenticate(&config, "den", password).is_err());
+        }
+    }
+
+    // INVENTORY: auth.3.4
+    #[test]
+    fn dev_auth_skips_pam_and_groups() {
+        let config = dev_config(Some("demo"));
+        assert!(authenticate(&config, "alice", "demo").is_ok());
+    }
+
+    // INVENTORY: cli.4.2
+    #[cfg(feature = "pam")]
+    #[test]
+    fn an_unknown_pam_service_is_rejected() {
+        let mut config = dev_config(None);
+        config.dev_auth = false;
+        config.pam_service = "does-not-exist".into();
+        let error = authenticate(&config, "alice", "secret").unwrap_err();
+        assert!(matches!(
+            error,
+            AuthError::Denied(_) | AuthError::InvalidCredentials
+        ));
+    }
+
+    // INVENTORY: auth.4.2
+    #[test]
+    fn lockout_reports_a_positive_duration() {
+        let throttle = LoginThrottle::new();
+        for _ in 0..MAX_FAILURES {
+            throttle.failure("alice");
+        }
+        let remaining = throttle.check("alice").expect("alice should be locked");
+        assert!(remaining.as_secs() > 0);
+        assert!(remaining <= LOCKOUT);
+    }
+
+    // INVENTORY: auth.4.5
+    #[test]
+    fn old_failures_are_discarded() {
+        let throttle = LoginThrottle::new();
+        throttle.entries.lock().unwrap().insert(
+            "alice".into(),
+            Attempt {
+                failures: 4,
+                first: Instant::now() - FAILURE_WINDOW - Duration::from_secs(1),
+                locked_until: None,
+            },
+        );
+        throttle.failure("alice");
+        let entries = throttle.entries.lock().unwrap();
+        let attempt = entries.get("alice").unwrap();
+        assert_eq!(attempt.failures, 1);
+        assert!(attempt.locked_until.is_none());
+    }
+
+    // INVENTORY: auth.4.6
+    #[test]
+    fn expired_lockout_allows_an_attempt() {
+        let throttle = LoginThrottle::new();
+        throttle.entries.lock().unwrap().insert(
+            "alice".into(),
+            Attempt {
+                failures: MAX_FAILURES,
+                first: Instant::now() - FAILURE_WINDOW - Duration::from_secs(1),
+                locked_until: Some(Instant::now() - Duration::from_secs(1)),
+            },
+        );
+        assert!(throttle.check("alice").is_none());
+        assert!(!throttle.entries.lock().unwrap().contains_key("alice"));
     }
 }

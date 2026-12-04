@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
+  import { basicSetup } from "codemirror";
+  import { EditorState } from "@codemirror/state";
+  import { EditorView } from "@codemirror/view";
+  import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+  import { tags } from "@lezer/highlight";
+  import { nix } from "@replit/codemirror-lang-nix";
   import { rpc } from "../api";
 
   export let file: string;
@@ -7,52 +13,133 @@
   export let onclose: () => void;
   export let onsaved: () => Promise<void>;
 
+  type Diagnostic = {
+    line: number;
+    column: number;
+    message: string;
+    severity: number;
+  };
+
   let text = "";
   let original = "";
+  let root = "";
   let loading = true;
+  let loadFailed = false;
   let busy = false;
   let error = "";
-  let textarea: HTMLTextAreaElement | null = null;
-  let highlight: HTMLPreElement | null = null;
-  let gutter: HTMLPreElement | null = null;
+  let editorHost: HTMLDivElement | null = null;
+  let view: EditorView | null = null;
+  let diagnostics: Diagnostic[] = [];
+  let lspSocket: WebSocket | null = null;
+  let lspInitialized = false;
+  let lspVersion = 1;
+  let changeTimer: ReturnType<typeof setTimeout> | null = null;
 
   $: dirty = text !== original;
-  $: highlighted = highlightNix(text);
-  $: lines = text.split("\n").length;
 
-  onMount(load);
+  const nixTheme = EditorView.theme(
+    {
+      "&": {
+        backgroundColor: "transparent",
+        color: "var(--base05)",
+        height: "auto",
+      },
+      ".cm-content": {
+        fontFamily: '"JetBrains Mono", "Cascadia Code", monospace',
+        fontSize: "0.82rem",
+        padding: "0.9rem 0",
+        caretColor: "var(--base05)",
+      },
+      ".cm-gutters": {
+        backgroundColor: "color-mix(in srgb, var(--base00) 88%, black)",
+        color: "var(--base03)",
+        border: "none",
+      },
+      ".cm-scroller": {
+        overflow: "auto",
+        fontFamily: "inherit",
+        lineHeight: "1.55",
+      },
+      ".cm-activeLine": {
+        backgroundColor: "color-mix(in srgb, var(--base02) 35%, transparent)",
+      },
+      ".cm-selectionBackground, ::selection": {
+        backgroundColor: "color-mix(in srgb, var(--base0D) 35%, transparent)",
+      },
+      "&.cm-focused": { outline: "none" },
+    },
+    { dark: true },
+  );
+
+  const nixHighlight = HighlightStyle.define([
+    { tag: tags.comment, color: "var(--base03)" },
+    { tag: [tags.string, tags.special(tags.string)], color: "var(--base0B)" },
+    { tag: [tags.keyword, tags.operatorKeyword], color: "var(--base0E)" },
+    { tag: [tags.number, tags.bool], color: "var(--base09)" },
+    { tag: [tags.propertyName, tags.attributeName], color: "var(--base0C)" },
+    { tag: tags.variableName, color: "var(--base05)" },
+    { tag: tags.typeName, color: "var(--base0A)" },
+    { tag: [tags.bracket, tags.punctuation, tags.separator], color: "var(--base04)" },
+  ]);
+
+  onMount(() => {
+    void boot();
+    return () => {
+      closeLsp();
+      view?.destroy();
+      view = null;
+    };
+  });
+
+  async function boot() {
+    await load();
+    if (loadFailed) return;
+    await tick();
+    createEditor();
+    connectLsp();
+  }
 
   async function load() {
     loading = true;
+    loadFailed = false;
     error = "";
     try {
-      const result = await rpc<{ text: string }>("file.read", { path: file }, csrf);
+      const [result, session] = await Promise.all([
+        rpc<{ text: string }>("file.read", { path: file }, csrf),
+        rpc<{ root: string }>("session.state", {}, csrf).catch(() => ({ root: "" })),
+      ]);
       text = result.text;
       original = result.text;
+      root = session.root;
     } catch (cause) {
+      loadFailed = true;
       error = cause instanceof Error ? cause.message : "Cannot read the file";
     } finally {
       loading = false;
     }
   }
 
-  function syncScroll() {
-    if (!textarea || !highlight) return;
-    highlight.scrollTop = textarea.scrollTop;
-    highlight.scrollLeft = textarea.scrollLeft;
-    if (gutter) gutter.scrollTop = textarea.scrollTop;
-  }
-
-  function keydown(event: KeyboardEvent) {
-    if (event.key !== "Tab") return;
-    event.preventDefault();
-    const target = event.currentTarget as HTMLTextAreaElement;
-    const start = target.selectionStart;
-    const end = target.selectionEnd;
-    text = `${text.slice(0, start)}  ${text.slice(end)}`;
-    requestAnimationFrame(() => {
-      target.selectionStart = target.selectionEnd = start + 2;
+  function createEditor() {
+    if (!editorHost) return;
+    view?.destroy();
+    view = new EditorView({
+      state: EditorState.create({
+        doc: text,
+        extensions: [
+          basicSetup,
+          nix(),
+          nixTheme,
+          syntaxHighlighting(nixHighlight),
+          EditorView.updateListener.of((update) => {
+            if (!update.docChanged) return;
+            text = update.state.doc.toString();
+            scheduleLspChange();
+          }),
+        ],
+      }),
+      parent: editorHost,
     });
+    (window as unknown as Record<string, unknown>).__nwgEditor = view;
   }
 
   async function save() {
@@ -61,6 +148,11 @@
     try {
       await rpc("file.write", { path: file, text }, csrf);
       original = text;
+      sendLsp({
+        jsonrpc: "2.0",
+        method: "textDocument/didSave",
+        params: { textDocument: { uri: fileUri(file) } },
+      });
       await onsaved();
     } catch (cause) {
       error = cause instanceof Error ? cause.message : "Cannot save the file";
@@ -69,101 +161,171 @@
     }
   }
 
-  function escapeHtml(value: string): string {
-    return value
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;");
-  }
-
-  function token(kind: string, value: string): string {
-    return `<span class="tok-${kind}">${escapeHtml(value)}</span>`;
-  }
-
-  function highlightNix(source: string): string {
-    let out = "";
-    let index = 0;
-    const keywords = new Set([
-      "assert",
-      "else",
-      "if",
-      "in",
-      "inherit",
-      "let",
-      "or",
-      "rec",
-      "then",
-      "with",
-    ]);
-    while (index < source.length) {
-      const rest = source.slice(index);
-      const character = source[index];
-      if (character === "#") {
-        const end = source.indexOf("\n", index);
-        const value = end === -1 ? rest : source.slice(index, end);
-        out += token("comment", value);
-        index += value.length;
-        continue;
-      }
-      if (rest.startsWith("''")) {
-        const end = source.indexOf("''", index + 2);
-        const value = end === -1 ? rest : source.slice(index, end + 2);
-        out += token("string", value);
-        index += value.length;
-        continue;
-      }
-      if (character === '"') {
-        let end = index + 1;
-        while (end < source.length) {
-          if (source[end] === "\\") {
-            end += 2;
-            continue;
-          }
-          if (source[end] === '"') {
-            end += 1;
-            break;
-          }
-          end += 1;
-        }
-        out += token("string", source.slice(index, end));
-        index = end;
-        continue;
-      }
-      const identifier = /^[A-Za-z_][A-Za-z0-9_'-]*/.exec(rest);
-      if (identifier) {
-        const value = identifier[0];
-        out += keywords.has(value)
-          ? token("keyword", value)
-          : token("ident", value);
-        index += value.length;
-        continue;
-      }
-      const number = /^-?[0-9]+(?:\.[0-9]+)?/.exec(rest);
-      if (number) {
-        out += token("number", number[0]);
-        index += number[0].length;
-        continue;
-      }
-      if (
-        rest.startsWith("./") ||
-        rest.startsWith("../") ||
-        rest.startsWith("~/") ||
-        (character === "/" && source[index + 1] !== "/" && source[index + 1] !== "*")
-      ) {
-        const path = /^[^\s;,)\]}]+/.exec(rest)?.[0] ?? character;
-        out += token("path", path);
-        index += path.length;
-        continue;
-      }
-      if (/[{}()\[\];:.,=<>+*/!&|@?]/.test(character)) {
-        out += token("punctuation", character);
-        index += 1;
-        continue;
-      }
-      out += escapeHtml(character);
-      index += 1;
+  async function format() {
+    if (!root) {
+      error = "The editor session is not open";
+      return;
     }
-    return out;
+    busy = true;
+    error = "";
+    try {
+      const result = await rpc<{ text: string }>(
+        "file.format",
+        { root, path: file, text },
+        csrf,
+      );
+      text = result.text;
+      original = result.text;
+      if (view) {
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: text },
+        });
+      }
+      await rpc("session.reload", {}, csrf);
+      await onsaved();
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : "Cannot format the file";
+    } finally {
+      busy = false;
+    }
+  }
+
+  function fileUri(path: string): string {
+    return `file://${path.split("/").map(encodeURIComponent).join("/")}`;
+  }
+
+  function sendLsp(message: unknown) {
+    if (lspSocket?.readyState === WebSocket.OPEN) {
+      lspSocket.send(JSON.stringify(message));
+    }
+  }
+
+  function setLspState(state: string) {
+    (window as unknown as Record<string, unknown>).__nwgLspState = state;
+  }
+
+  function connectLsp() {
+    if (!root || typeof WebSocket === "undefined") return;
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    const socket = new WebSocket(`${scheme}://${location.host}/api/lsp`);
+    lspSocket = socket;
+    setLspState("connecting");
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ type: "start", root }));
+      sendLsp({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          processId: null,
+          rootUri: fileUri(root),
+          workspaceFolders: [
+            { uri: fileUri(root), name: root.split("/").at(-1) ?? "flake" },
+          ],
+          capabilities: {
+            textDocument: {
+              synchronization: { dynamicRegistration: false },
+              publishDiagnostics: {},
+            },
+            workspace: { workspaceFolders: true },
+          },
+        },
+      });
+    };
+    socket.onmessage = (event) => {
+      let message: {
+        id?: number | string;
+        method?: string;
+        params?: {
+          uri?: string;
+          items?: unknown[];
+          diagnostics?: Array<{
+            message?: string;
+            severity?: number;
+            range?: { start?: { line?: number; character?: number } };
+          }>;
+        };
+      };
+      try {
+        message = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      if (message.method === "textDocument/publishDiagnostics") {
+        if (message.params?.uri === fileUri(file)) {
+          diagnostics = (message.params.diagnostics ?? []).map((item) => ({
+            line: (item.range?.start?.line ?? 0) + 1,
+            column: (item.range?.start?.character ?? 0) + 1,
+            message: item.message ?? "",
+            severity: item.severity ?? 3,
+          }));
+          (window as unknown as Record<string, unknown>).__nwgDiagnostics =
+            diagnostics;
+        }
+        return;
+      }
+      if (message.id != null && message.method) {
+        const result =
+          message.method === "workspace/configuration"
+            ? (message.params?.items ?? []).map(() => null)
+            : null;
+        socket.send(
+          JSON.stringify({ jsonrpc: "2.0", id: message.id, result }),
+        );
+        return;
+      }
+      if (message.id === 1 && !lspInitialized) {
+        lspInitialized = true;
+        setLspState("ready");
+        sendLsp({ jsonrpc: "2.0", method: "initialized", params: {} });
+        sendLsp({
+          jsonrpc: "2.0",
+          method: "textDocument/didOpen",
+          params: {
+            textDocument: {
+              uri: fileUri(file),
+              languageId: "nix",
+              version: lspVersion,
+              text,
+            },
+          },
+        });
+      }
+    };
+    socket.onclose = () => {
+      lspSocket = null;
+      lspInitialized = false;
+      setLspState("closed");
+    };
+    socket.onerror = () => {
+      setLspState("error");
+      socket.close();
+    };
+  }
+
+  function scheduleLspChange() {
+    if (!lspInitialized) return;
+    if (changeTimer) clearTimeout(changeTimer);
+    changeTimer = setTimeout(() => {
+      changeTimer = null;
+      lspVersion += 1;
+      sendLsp({
+        jsonrpc: "2.0",
+        method: "textDocument/didChange",
+        params: {
+          textDocument: { uri: fileUri(file), version: lspVersion },
+          contentChanges: [{ text }],
+        },
+      });
+    }, 250);
+  }
+
+  function closeLsp() {
+    if (changeTimer) clearTimeout(changeTimer);
+    changeTimer = null;
+    lspSocket?.close();
+    lspSocket = null;
+    lspInitialized = false;
   }
 </script>
 
@@ -175,6 +337,9 @@
     </div>
     <span class="spacer"></span>
     {#if dirty}<span class="chip">unsaved</span>{/if}
+    <button class="ghost" onclick={format} disabled={busy || loading || !root}>
+      {busy ? "Formatting..." : "Format"}
+    </button>
     <button class="ghost" onclick={onclose} disabled={busy}>Close</button>
     <button onclick={save} disabled={busy || loading || !dirty}>
       {busy ? "Saving..." : "Save file"}
@@ -185,26 +350,20 @@
   {/if}
   {#if loading}
     <p class="muted">Loading {file.split("/").at(-1)}…</p>
-  {:else}
+  {:else if !loadFailed}
     <div class="nix-editor-body">
-      <pre class="nix-gutter" bind:this={gutter} aria-hidden="true">{Array.from(
-        { length: lines },
-        (_, index) => index + 1,
-      ).join("\n")}</pre>
-      <div class="nix-code">
-        <pre class="nix-highlight" bind:this={highlight} aria-hidden="true">{@html highlighted}</pre>
-        <textarea
-          bind:this={textarea}
-          bind:value={text}
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-          aria-label={`Edit ${file}`}
-          onscroll={syncScroll}
-          onkeydown={keydown}
-        ></textarea>
-      </div>
+      <div class="nix-editor-host" bind:this={editorHost}></div>
     </div>
+    {#if diagnostics.length}
+      <ul class="diagnostics" aria-label="Nix diagnostics">
+        {#each diagnostics as diagnostic}
+          <li class:error={diagnostic.severity === 1} class:warning={diagnostic.severity === 2}>
+            <span class="mono">{diagnostic.line}:{diagnostic.column}</span>
+            {diagnostic.message}
+          </li>
+        {/each}
+      </ul>
+    {/if}
   {/if}
 </div>
 
@@ -233,9 +392,6 @@
   }
 
   .nix-editor-body {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    min-height: 60vh;
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--base00);
@@ -243,85 +399,40 @@
     overflow: hidden;
   }
 
-  .nix-gutter {
-    margin: 0;
-    padding: 0.9rem 0.6rem;
-    color: var(--base03);
-    background: color-mix(in srgb, var(--base00) 88%, black);
-    font-family: "JetBrains Mono", "Cascadia Code", monospace;
-    font-size: 0.82rem;
-    line-height: 1.55;
-    text-align: right;
-    overflow: hidden;
-    user-select: none;
+  .nix-editor-host {
+    min-height: 24rem;
   }
 
-  .nix-code {
-    position: relative;
-    min-height: 0;
-    overflow: hidden;
+  :global(.nix-editor-host .cm-editor) {
+    min-height: 24rem;
+    max-height: calc(100vh - 18rem);
   }
 
-  .nix-highlight,
-  .nix-code textarea {
-    margin: 0;
-    padding: 0.9rem 1rem;
-    border: 0;
-    font-family: "JetBrains Mono", "Cascadia Code", monospace;
-    font-size: 0.82rem;
-    line-height: 1.55;
-    tab-size: 2;
-    white-space: pre;
+  :global(.nix-editor-host .cm-scroller) {
     overflow: auto;
   }
 
-  .nix-highlight {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    color: var(--base05);
+  .diagnostics {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    list-style: none;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: 0.82rem;
   }
 
-  .nix-code textarea {
-    position: relative;
-    width: 100%;
-    height: 60vh;
-    resize: none;
-    background: transparent;
-    color: transparent;
-    caret-color: var(--base05);
-    outline: none;
+  .diagnostics li {
+    color: var(--base04);
   }
 
-  .nix-code textarea::selection {
-    background: color-mix(in srgb, var(--base0D) 35%, transparent);
-  }
-
-  :global(.tok-comment) {
-    color: var(--base03);
-  }
-
-  :global(.tok-string) {
-    color: var(--base0B);
-  }
-
-  :global(.tok-keyword) {
-    color: var(--base0E);
-  }
-
-  :global(.tok-number) {
+  .diagnostics li.warning {
     color: var(--base09);
   }
 
-  :global(.tok-path) {
-    color: var(--base0C);
-  }
-
-  :global(.tok-ident) {
-    color: var(--base05);
-  }
-
-  :global(.tok-punctuation) {
-    color: var(--base04);
+  .diagnostics li.error {
+    color: var(--base08);
   }
 </style>
