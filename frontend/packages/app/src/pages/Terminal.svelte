@@ -163,7 +163,7 @@
     This is an interactive login shell for your device account in {root ||
       "the home directory"}. Use <code>sudo</code> when a command needs root.
   </p>
-  <div class="terminal-host" bind:this={host}></div>
+  <div class="terminal-host" bind:this={host} onclick={() => terminal?.focus()}></div>
 </div>
 
 <style>

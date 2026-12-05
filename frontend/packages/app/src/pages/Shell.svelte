@@ -2404,7 +2404,7 @@
           onclick={saveAndRebuild}
           disabled={busy}
         >
-          Save &amp; rebuild
+          {dirty.size > 0 ? "Save & rebuild" : "Rebuild"}
         </button>
         <button onclick={save} disabled={busy || dirty.size === 0}>
           {busy ? "Saving..." : "Save"}

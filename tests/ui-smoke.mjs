@@ -119,6 +119,38 @@ const shownAfterToggle = await evaluate(
 );
 
 if (!shownAfterToggle) throw new Error('visibleWhen control did not appear');
+
+const themeRowsBefore = await evaluate('document.querySelectorAll(".theme-row").length');
+if (themeRowsBefore < 1) throw new Error('theme picker rendered no rows');
+await evaluate(`(() => {
+  const input = document.querySelector('.theme-picker input[type="search"]');
+  if (!input) throw new Error('theme search missing');
+  input.focus();
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  setter.call(input, 'catppuccin');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+})()`);
+await sleep(400);
+const themeRowsFiltered = await evaluate('document.querySelectorAll(".theme-row").length');
+if (!(themeRowsFiltered > 0 && themeRowsFiltered < themeRowsBefore)) {
+  throw new Error(`theme search did not filter (${themeRowsFiltered}/${themeRowsBefore})`);
+}
+await evaluate(`(() => {
+  const input = document.querySelector('.theme-picker input[type="search"]');
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  setter.call(input, '');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+})()`);
+await sleep(300);
+const themeGroups = await evaluate('document.querySelectorAll(".theme-group").length');
+if (themeGroups < 1) throw new Error('theme groups missing');
+const themeRowsOpen = await evaluate('document.querySelectorAll(".theme-row").length');
+await evaluate('document.querySelector(".theme-group").click()');
+await sleep(300);
+const themeRowsClosed = await evaluate('document.querySelectorAll(".theme-row").length');
+if (themeRowsClosed >= themeRowsOpen) {
+  throw new Error(`theme group did not collapse (${themeRowsClosed}/${themeRowsOpen})`);
+}
 await evaluate(`(() => {
   const button = [...document.querySelectorAll('button')].find(
     (item) => item.textContent.trim() === 'Discard',

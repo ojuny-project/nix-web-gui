@@ -122,6 +122,7 @@ button.ghost:hover:not(:disabled) {
 }
 
 input[type="text"],
+input[type="search"],
 input[type="password"],
 input[type="number"],
 select,
@@ -129,13 +130,14 @@ textarea {
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--text);
   padding: 0.55rem 0.7rem;
   outline: none;
 }
 
 input[type="text"]:focus,
+input[type="search"]:focus,
 input[type="password"]:focus,
 input[type="number"]:focus,
 select:focus,
@@ -473,7 +475,7 @@ label:where(:not(.switch):not(.field-label)) {
 
 .control-host {
   min-width: 0;
-  margin-left: var(--control-depth, 0);
+  margin-left: 0;
 }
 
 .control-host.compact {
@@ -481,7 +483,25 @@ label:where(:not(.switch):not(.field-label)) {
 }
 
 .control-host.compact .field-label {
-  padding-left: var(--control-depth, 0);
+  padding-left: min(var(--control-depth, 0px), 2.5rem);
+}
+
+.control-host[data-widget="switch"] .field {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.control-host[data-widget="switch"] .field-label {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+}
+
+.control-host[data-widget="switch"] .field-control {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  justify-self: end;
 }
 
 .field.compact {
@@ -1252,6 +1272,8 @@ button.tiny {
   display: grid;
   gap: 0.4rem;
   min-width: 0;
+  position: relative;
+  z-index: 1;
 }
 
 .theme-list {
@@ -1324,6 +1346,7 @@ button.tiny {
   display: grid;
   gap: 0.5rem;
   min-width: 0;
+  overflow: hidden;
 }
 
 .theme-preview-head {
