@@ -97,6 +97,7 @@
   let inputName = "";
   let inputUrl = "";
   let inputDescription = "";
+  let inputForm: HTMLFormElement | null = null;
   let editingName: string | null = null;
   let nixpkgsDialog = false;
   let nixpkgsType = "github";
@@ -1215,6 +1216,10 @@
     inputName = input.name;
     inputUrl = input.url ?? "";
     inputDescription = input.description ?? "";
+    requestAnimationFrame(() => {
+      inputForm?.scrollIntoView({ behavior: "smooth", block: "center" });
+      inputForm?.querySelector<HTMLInputElement>('input:not([disabled])')?.focus();
+    });
   }
 
   async function saveInput(event: SubmitEvent) {
@@ -2296,7 +2301,7 @@
   }
 
   async function saveAndRebuild() {
-    if (!(await save())) return;
+    if (dirty.size > 0 && !(await save())) return;
     busy = true;
     error = "";
     try {
@@ -2397,19 +2402,13 @@
         <button
           class="ghost"
           onclick={saveAndRebuild}
-          disabled={busy || dirty.size === 0}
+          disabled={busy}
         >
           Save &amp; rebuild
         </button>
         <button onclick={save} disabled={busy || dirty.size === 0}>
           {busy ? "Saving..." : "Save"}
         </button>
-      {/if}
-      {#if requestsPending}
-        <span class="chip muted loading-chip" role="status" aria-live="polite">
-          <span class="spinner" aria-hidden="true"></span>
-          Working
-        </span>
       {/if}
       <span class="chip muted">{user.username}</span>
       <button class="ghost" onclick={signOut}>Sign out</button>
@@ -2729,7 +2728,7 @@
           </div>
         {/each}
 
-        <form class="input-form" onsubmit={saveInput}>
+        <form class="input-form" onsubmit={saveInput} bind:this={inputForm}>
           <h3>{editingName ? `Edit ${editingName}` : "Add input"}</h3>
           <label>
             <span>Name</span>
@@ -3558,6 +3557,12 @@
         <span class="muted small" role="status" aria-live="polite">{status}</span>
       </div>
       <div class="right">
+        {#if requestsPending}
+          <span class="chip muted loading-chip" role="status" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            Working
+          </span>
+        {/if}
         <span class="chip muted">{dirty.size} staged</span>
       </div>
     </footer>
