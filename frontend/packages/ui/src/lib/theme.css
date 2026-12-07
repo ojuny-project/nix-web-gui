@@ -19,7 +19,8 @@
   --bg: var(--base00);
   --surface: var(--base01);
   --surface-2: var(--base02);
-  --border: var(--base02);
+  --border: var(--base03);
+  --input: var(--base00);
   --text: var(--base05);
   --text-strong: var(--base06);
   --muted: var(--base04);
@@ -130,7 +131,7 @@ textarea {
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface-2);
+  background: var(--input);
   color: var(--text);
   padding: 0.55rem 0.7rem;
   outline: none;
@@ -143,7 +144,7 @@ input[type="number"]:focus,
 select:focus,
 textarea:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 button:focus-visible,
@@ -223,10 +224,7 @@ label:where(:not(.switch):not(.field-label)) {
   min-height: 100vh;
   place-items: center;
   padding: 1.5rem;
-  background:
-    radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 45%),
-    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--accent-2) 10%, transparent), transparent 40%),
-    var(--bg);
+  background: var(--bg);
 }
 
 .login-card {
@@ -236,7 +234,7 @@ label:where(:not(.switch):not(.field-label)) {
   padding: 2rem;
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: var(--surface);
   box-shadow: 0 24px 70px rgb(0 0 0 / 35%);
   backdrop-filter: blur(18px);
 }
@@ -269,7 +267,7 @@ label:where(:not(.switch):not(.field-label)) {
   gap: 1rem;
   padding: 0.75rem 1rem;
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  background: var(--surface);
   backdrop-filter: blur(16px);
 }
 
@@ -318,7 +316,7 @@ label:where(:not(.switch):not(.field-label)) {
 .spinner {
   width: 0.7rem;
   height: 0.7rem;
-  border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border: 2px solid var(--border);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -360,7 +358,7 @@ label:where(:not(.switch):not(.field-label)) {
 }
 
 .sidebar nav button.active {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: var(--surface-2);
   color: var(--accent);
 }
 
@@ -392,7 +390,7 @@ label:where(:not(.switch):not(.field-label)) {
   height: 0.55rem;
   margin-right: 0.45rem;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--accent) 65%, transparent);
+  background: var(--accent);
 }
 
 .content {
@@ -453,7 +451,7 @@ label:where(:not(.switch):not(.field-label)) {
   gap: 1rem;
   padding: 0.7rem 1rem;
   border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  background: var(--surface);
 }
 
 .bottombar .left,
@@ -466,7 +464,7 @@ label:where(:not(.switch):not(.field-label)) {
   display: grid;
   gap: 0.25rem;
   padding: 0.75rem 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  border-bottom: 1px solid var(--border);
 }
 
 .field:last-child {
@@ -578,7 +576,7 @@ label:where(:not(.switch):not(.field-label)) {
   width: 100%;
   height: 100%;
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--input);
   border: 1px solid var(--border);
   transition: background 120ms ease;
 }
@@ -594,7 +592,7 @@ label:where(:not(.switch):not(.field-label)) {
 }
 
 .switch input:checked + .track {
-  background: color-mix(in srgb, var(--accent) 35%, var(--surface-2));
+  background: var(--accent);
   border-color: var(--accent);
 }
 
@@ -812,6 +810,12 @@ label:where(:not(.switch):not(.field-label)) {
   gap: 0.35rem;
 }
 
+.input-form label.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .mono {
   font-family: "JetBrains Mono", "Cascadia Code", monospace;
   word-break: break-all;
@@ -977,7 +981,7 @@ button.tiny {
 }
 
 .control-record.highlight {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: var(--surface-2);
 }
 
 .shell.popout {
@@ -1056,7 +1060,7 @@ button.tiny {
   padding: 0.4rem 0.55rem;
   border: 1px solid var(--accent);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  background: var(--surface-2);
   color: var(--text-strong);
   cursor: grab;
   touch-action: none;
@@ -1070,7 +1074,7 @@ button.tiny {
 .monitor-tile.selected {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  background: var(--surface);
 }
 
 .card-collection.grid-canvas {
@@ -1091,7 +1095,7 @@ button.tiny {
   gap: 0.4rem;
   padding: 0.55rem 0.75rem;
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  background: var(--surface);
 }
 
 .grid-handle {
@@ -1108,7 +1112,7 @@ button.tiny {
   height: 0.7rem;
   border: 0;
   border-radius: 0 0 8px 0;
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent);
   position: absolute;
   right: 0;
   bottom: 0;
@@ -1324,7 +1328,7 @@ button.tiny {
 
 .theme-row.selected {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: var(--surface-2);
 }
 
 .theme-strip {

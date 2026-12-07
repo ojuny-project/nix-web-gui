@@ -2858,26 +2858,46 @@
               <span>Rebuild command</span>
               <input bind:value={rebuildCommand} placeholder="ojuny rebuild" />
             </label>
-            <label class="inline">
-              <input type="checkbox" bind:checked={config.live_apply} />
-              <span>Apply changes immediately</span>
-            </label>
-            <label class="inline">
-              <input type="checkbox" bind:checked={config.auto_git_sync} />
-              <span>Sync git on open and save</span>
-            </label>
-            <label class="inline">
-              <input type="checkbox" bind:checked={config.expand_details_by_default} />
-              <span>Expand setting details</span>
-            </label>
+            <div class="config-field">
+              <Control
+                descriptor={{ path: "live_apply", label: "Apply changes immediately", widget: "switch" }}
+                value={config.live_apply}
+                onchange={(_path, value) => {
+                  if (config) config = { ...config, live_apply: Boolean(value) };
+                }}
+              />
+            </div>
+            <div class="config-field">
+              <Control
+                descriptor={{ path: "auto_git_sync", label: "Sync git on open and save", widget: "switch" }}
+                value={config.auto_git_sync}
+                onchange={(_path, value) => {
+                  if (config) config = { ...config, auto_git_sync: Boolean(value) };
+                }}
+              />
+            </div>
+            <div class="config-field">
+              <Control
+                descriptor={{ path: "expand_details_by_default", label: "Expand setting details", widget: "switch" }}
+                value={config.expand_details_by_default}
+                onchange={(_path, value) => {
+                  if (config) config = { ...config, expand_details_by_default: Boolean(value) };
+                }}
+              />
+            </div>
             <label>
               <span>Environment reload command</span>
               <input bind:value={environmentReloadCommand} placeholder="mmsg dispatch reload_config" />
             </label>
-            <label class="inline">
-              <input type="checkbox" bind:checked={showSplashOnReload} />
-              <span>Show splash on reload</span>
-            </label>
+            <div class="config-field">
+              <Control
+                descriptor={{ path: "show_splash_on_reload", label: "Show splash on reload", widget: "switch" }}
+                value={showSplashOnReload}
+                onchange={(_path, value) => {
+                  showSplashOnReload = Boolean(value);
+                }}
+              />
+            </div>
             <label>
               <span>Splash start command</span>
               <input bind:value={splashStartCommand} placeholder="ojuny-login-splash-start" />

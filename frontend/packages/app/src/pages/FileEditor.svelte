@@ -51,7 +51,7 @@
         caretColor: "var(--base05)",
       },
       ".cm-gutters": {
-        backgroundColor: "color-mix(in srgb, var(--base00) 88%, black)",
+        backgroundColor: "var(--base00)",
         color: "var(--base03)",
         border: "none",
       },
@@ -61,10 +61,10 @@
         lineHeight: "1.55",
       },
       ".cm-activeLine": {
-        backgroundColor: "color-mix(in srgb, var(--base02) 35%, transparent)",
+        backgroundColor: "var(--base01)",
       },
       ".cm-selectionBackground, ::selection": {
-        backgroundColor: "color-mix(in srgb, var(--base0D) 35%, transparent)",
+        backgroundColor: "var(--base03)",
       },
       "&.cm-focused": { outline: "none" },
     },
@@ -73,12 +73,12 @@
 
   const nixHighlight = HighlightStyle.define([
     { tag: tags.comment, color: "var(--base03)" },
-    { tag: [tags.string, tags.special(tags.string)], color: "var(--base0B)" },
-    { tag: [tags.keyword, tags.operatorKeyword], color: "var(--base0E)" },
+    { tag: [tags.string, tags.special(tags.string)], color: "var(--base0b)" },
+    { tag: [tags.keyword, tags.operatorKeyword], color: "var(--base0e)" },
     { tag: [tags.number, tags.bool], color: "var(--base09)" },
-    { tag: [tags.propertyName, tags.attributeName], color: "var(--base0C)" },
+    { tag: [tags.propertyName, tags.attributeName], color: "var(--base0c)" },
     { tag: tags.variableName, color: "var(--base05)" },
-    { tag: tags.typeName, color: "var(--base0A)" },
+    { tag: tags.typeName, color: "var(--base0a)" },
     { tag: [tags.bracket, tags.punctuation, tags.separator], color: "var(--base04)" },
   ]);
 

@@ -151,7 +151,10 @@ in
       description = "nix-web-gui web settings service";
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" ];
-      path = [ pkgs.util-linux ];
+      path = [
+        pkgs.util-linux
+        pkgs.nixd
+      ];
 
       serviceConfig = {
         ExecStart = ''
