@@ -68,9 +68,7 @@
     }
     (window as unknown as { __nwgTerminal?: Terminal }).__nwgTerminal = terminal;
     terminal.onData((data) => {
-      if (socket?.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({ type: "input", data }));
-      }
+      sendInput(data);
     });
     terminal.onResize(({ cols, rows }) => {
       if (socket?.readyState === WebSocket.OPEN) {
@@ -93,11 +91,79 @@
     observer?.disconnect();
   });
 
+  function sendInput(data: string) {
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "input", data }));
+    }
+  }
+
+  function onTerminalKeydown(event: KeyboardEvent) {
+    if (!host || event.target !== host) return;
+    const key = event.key;
+    if (event.metaKey) return;
+    if (event.ctrlKey) {
+      if (key.length !== 1) return;
+      const code = key.toUpperCase().charCodeAt(0);
+      if (code < 64 || code > 95) return;
+      event.preventDefault();
+      sendInput(String.fromCharCode(code - 64));
+      return;
+    }
+    let data: string;
+    switch (key) {
+      case "Enter":
+        data = "\r";
+        break;
+      case "Backspace":
+        data = "\x7f";
+        break;
+      case "Tab":
+        data = "\t";
+        break;
+      case "Escape":
+        data = "\x1b";
+        break;
+      case "ArrowUp":
+        data = "\x1b[A";
+        break;
+      case "ArrowDown":
+        data = "\x1b[B";
+        break;
+      case "ArrowRight":
+        data = "\x1b[C";
+        break;
+      case "ArrowLeft":
+        data = "\x1b[D";
+        break;
+      case "Home":
+        data = "\x1b[H";
+        break;
+      case "End":
+        data = "\x1b[F";
+        break;
+      case "Delete":
+        data = "\x1b[3~";
+        break;
+      default:
+        if (key.length === 1 && !event.altKey) data = key;
+        else return;
+    }
+    event.preventDefault();
+    sendInput(data);
+  }
+
+  function onTerminalPaste(event: ClipboardEvent) {
+    if (!host || event.target !== host) return;
+    const text = event.clipboardData?.getData("text");
+    if (text) sendInput(text);
+    event.preventDefault();
+  }
+
   function connect() {
     if (!terminal) return;
     socket?.close();
     terminal.reset();
-    terminal.focus();
+    host?.focus();
     status = "Connecting...";
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const connection = new WebSocket(
@@ -118,7 +184,7 @@
         }),
       );
       fit?.fit();
-      terminal?.focus();
+      host?.focus();
     };
     connection.onmessage = (event) => {
       if (socket !== connection) return;
@@ -149,7 +215,7 @@
 
   function clear() {
     terminal?.reset();
-    terminal?.focus();
+    host?.focus();
   }
 </script>
 
@@ -163,7 +229,17 @@
     This is an interactive login shell for your device account in {root ||
       "the home directory"}. Use <code>sudo</code> when a command needs root.
   </p>
-  <div class="terminal-host" bind:this={host} onclick={() => terminal?.focus()}></div>
+  <div
+    class="terminal-host"
+    role="textbox"
+    aria-multiline="true"
+    aria-label="Interactive terminal"
+    tabindex="0"
+    bind:this={host}
+    onclick={() => host?.focus()}
+    onkeydown={onTerminalKeydown}
+    onpaste={onTerminalPaste}
+  ></div>
 </div>
 
 <style>
