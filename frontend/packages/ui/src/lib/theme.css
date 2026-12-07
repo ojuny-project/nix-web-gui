@@ -598,7 +598,6 @@ label:where(:not(.switch):not(.field-label)) {
 
 .switch input:checked + .track .thumb {
   transform: translateX(1.18rem);
-  background: var(--accent);
 }
 
 .switch.disabled {
