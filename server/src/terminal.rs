@@ -7,7 +7,6 @@ use std::process::{Child, Command, Stdio};
 use axum::extract::ws::{Message, WebSocket};
 use serde::Deserialize;
 use tokio::fs::File;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uzers::os::unix::UserExt;
 
 #[derive(Debug, Deserialize)]
@@ -220,7 +219,24 @@ impl Terminal {
     pub async fn run(self, mut socket: WebSocket) {
         let Terminal { master, mut child } = self;
         let master_fd = master.as_raw_fd();
-        let (mut reader, mut writer) = tokio::io::split(master);
+        let std_master = master.into_std().await;
+        if let Err(error) = set_nonblocking(&std_master) {
+            eprintln!("terminal: cannot set the master non-blocking: {error}");
+            let _ = child.kill();
+            let _ = child.wait();
+            return;
+        }
+        // SAFETY: the master descriptor is owned by the file and outlives the
+        // AsyncFd registration.
+        let async_fd = match unsafe { tokio::io::unix::AsyncFd::register(std_master) } {
+            Ok(fd) => fd,
+            Err(error) => {
+                eprintln!("terminal: cannot register the master: {error}");
+                let _ = child.kill();
+                let _ = child.wait();
+                return;
+            }
+        };
         let mut buffer = [0u8; 8192];
         loop {
             tokio::select! {
@@ -229,7 +245,7 @@ impl Terminal {
                         Some(Ok(Message::Text(text))) => {
                             match serde_json::from_str::<ClientMessage>(text.as_str()) {
                                 Ok(ClientMessage::Input { data }) => {
-                                    if writer.write_all(data.as_bytes()).await.is_err() {
+                                    if Self::write_master(&async_fd, data.as_bytes()).await.is_err() {
                                         break;
                                     }
                                 }
@@ -263,10 +279,23 @@ impl Terminal {
                         Some(Err(_)) => break,
                     }
                 }
-                read = reader.read(&mut buffer) => {
-                    match read {
-                        Ok(0) => break,
-                        Ok(count) => {
+                ready = async_fd.readable() => {
+                    let Ok(mut guard) = ready else {
+                        break;
+                    };
+                    match guard.try_io(|inner| {
+                        let fd = inner.get_ref().as_raw_fd();
+                        let read = unsafe {
+                            libc::read(fd, buffer.as_mut_ptr().cast(), buffer.len())
+                        };
+                        if read < 0 {
+                            Err(std::io::Error::last_os_error())
+                        } else {
+                            Ok(read as usize)
+                        }
+                    }) {
+                        Ok(Ok(0)) => break,
+                        Ok(Ok(count)) => {
                             if socket
                                 .send(Message::Binary(buffer[..count].to_vec().into()))
                                 .await
@@ -275,7 +304,8 @@ impl Terminal {
                                 break;
                             }
                         }
-                        Err(_) => break,
+                        Ok(Err(_)) => break,
+                        Err(_) => continue,
                     }
                 }
             }
@@ -283,6 +313,47 @@ impl Terminal {
         let _ = child.kill();
         let _ = child.wait();
     }
+
+    async fn write_master(
+        async_fd: &tokio::io::unix::AsyncFd<std::fs::File>,
+        mut data: &[u8],
+    ) -> std::io::Result<()> {
+        while !data.is_empty() {
+            let mut guard = async_fd.writable().await?;
+            match guard.try_io(|inner| {
+                let fd = inner.get_ref().as_raw_fd();
+                let written = unsafe { libc::write(fd, data.as_ptr().cast(), data.len()) };
+                if written < 0 {
+                    Err(std::io::Error::last_os_error())
+                } else {
+                    Ok(written as usize)
+                }
+            }) {
+                Ok(Ok(0)) => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::WriteZero,
+                        "terminal write returned zero",
+                    ));
+                }
+                Ok(Ok(count)) => data = &data[count..],
+                Ok(Err(error)) => return Err(error),
+                Err(_) => continue,
+            }
+        }
+        Ok(())
+    }
+}
+
+fn set_nonblocking(file: &std::fs::File) -> std::io::Result<()> {
+    let fd = file.as_raw_fd();
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    if flags < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    if unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 pub async fn handle_socket(

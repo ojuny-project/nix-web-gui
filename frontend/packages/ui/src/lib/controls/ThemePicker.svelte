@@ -47,14 +47,14 @@
     return paletteKeys.map((key) => scheme.palette[key] ?? "#000000");
   }
 
-  function matches(name: string): boolean {
-    return !term || name.toLowerCase().includes(term);
+  function matches(name: string, searchTerm: string): boolean {
+    return !searchTerm || name.toLowerCase().includes(searchTerm);
   }
 
-  function groupOpen(category: string | null, hits: boolean): boolean {
+  function groupOpen(category: string | null, hits: boolean, openSet: Set<string>): boolean {
     if (category == null) return true;
     if (term) return hits;
-    return expanded.has(category);
+    return openSet.has(category);
   }
 
   function toggle(category: string) {
@@ -82,22 +82,22 @@
     />
     <div class="theme-list" role="listbox" aria-label="Color palettes">
       {#each groups as group, groupIndex (groupIndex)}
-        {@const hits = group.metas.some((meta) => matches(meta.scheme.id))}
+        {@const hits = group.metas.some((meta) => matches(meta.scheme.id, term))}
         {#if hits}
           {#if group.category}
             <button
               type="button"
               class="theme-group"
-              aria-expanded={groupOpen(group.category, hits)}
+              aria-expanded={groupOpen(group.category, hits, expanded)}
               onclick={() => toggle(group.category ?? "")}
             >
-              <span>{groupOpen(group.category, hits) ? "▾" : "▸"}</span>
+              <span>{groupOpen(group.category, hits, expanded) ? "▾" : "▸"}</span>
               {group.label}
             </button>
           {/if}
-          {#if groupOpen(group.category, hits)}
+          {#if groupOpen(group.category, hits, expanded)}
             {#each group.metas as meta (meta.scheme.id)}
-              {#if matches(meta.scheme.id)}
+              {#if matches(meta.scheme.id, term)}
                 <button
                   type="button"
                   class="theme-row"
