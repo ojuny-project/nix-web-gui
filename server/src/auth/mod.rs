@@ -153,6 +153,7 @@ mod tests {
             session_ttl: std::time::Duration::from_secs(60),
             max_sessions: 8,
             secure_cookie: false,
+            terminald_socket: None,
         }
     }
 
@@ -172,6 +173,7 @@ mod tests {
             session_ttl: std::time::Duration::from_secs(60),
             max_sessions: 8,
             secure_cookie: false,
+            terminald_socket: None,
         };
         assert!(authenticate(&config, "den", "secret").is_ok());
         assert!(authenticate(&config, "den", "wrong").is_err());

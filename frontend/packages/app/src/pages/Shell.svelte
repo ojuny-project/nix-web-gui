@@ -1064,12 +1064,30 @@
     }
   }
 
+  async function checkGitUpstream() {
+    if (!root) return;
+    gitStatusBusy = true;
+    error = "";
+    try {
+      await rpc("git.fetch", {}, user.csrf);
+      gitStatus = await rpc<GitStatus>("git.status", {}, user.csrf);
+      status = "Fetched the upstream";
+    } catch (cause) {
+      gitStatus = null;
+      error = cause instanceof Error ? cause.message : "Cannot fetch the upstream";
+    } finally {
+      gitStatusBusy = false;
+    }
+  }
+
   function gitStateLabel(state: string): string {
     switch (state) {
       case "current":
         return "up to date with upstream";
       case "behind":
         return "behind upstream";
+      case "ahead":
+        return "ahead of upstream";
       case "diverged":
         return "diverged from upstream";
       case "no-upstream":
@@ -2793,7 +2811,7 @@
           </p>
         {/if}
         <div class="toolbar">
-          <button class="ghost" onclick={refreshGit} disabled={gitBusy}>
+          <button class="ghost" onclick={checkGitUpstream} disabled={gitBusy}>
             Refresh
           </button>
           <button class="ghost" onclick={gitPull} disabled={gitBusy}>Pull</button>

@@ -45,7 +45,8 @@ pub fn status(dir: &str) -> Result<GitStatus, String> {
 
     let state = match &upstream {
         None => "no-upstream",
-        Some(_) if behind == 0 => "current",
+        Some(_) if behind == 0 && ahead == 0 => "current",
+        Some(_) if behind == 0 => "ahead",
         Some(_) if ahead == 0 => "behind",
         Some(_) => "diverged",
     };
@@ -62,6 +63,13 @@ pub fn status(dir: &str) -> Result<GitStatus, String> {
 
 pub fn pull_ff_only(dir: &str) -> Result<(), String> {
     run_git(dir, &["pull", "--ff-only"]).map(|_| ())
+}
+
+/// Fetch the upstream refs so a later status compares against the real remote.
+pub fn fetch(dir: &str) -> Result<(), String> {
+    run_git(dir, &["rev-parse", "--is-inside-work-tree"])
+        .map_err(|_| "the flake directory is not a git repository".to_string())?;
+    run_git(dir, &["fetch", "--prune"]).map(|_| ())
 }
 
 /// Unstaged working-tree diff together with the short status list. Untracked
@@ -287,6 +295,30 @@ mod tests {
         assert_eq!((status.ahead, status.behind), (0, 0));
         assert_eq!(status.state, "current");
         let _ = std::fs::remove_dir_all(_base);
+    }
+
+    #[test]
+    fn status_reports_ahead_of_upstream() {
+        let (base, _origin, work) = repository("status-ahead");
+        commit_file(&work, "local.txt", "local\n", "local");
+        let status = status(work.to_str().unwrap()).unwrap();
+        assert_eq!((status.ahead, status.behind), (1, 0));
+        assert_eq!(status.state, "ahead");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn fetch_updates_the_remote_tracking_ref() {
+        let (base, origin, work) = repository("fetch");
+        let other = clone_of(&origin, &base, "other");
+        push_from(&other, "other.txt", "two\n", "second");
+        let before = status(work.to_str().unwrap()).unwrap();
+        assert_eq!(before.state, "current");
+        fetch(work.to_str().unwrap()).unwrap();
+        let after = status(work.to_str().unwrap()).unwrap();
+        assert_eq!(after.state, "behind");
+        assert_eq!(after.behind, 1);
+        let _ = std::fs::remove_dir_all(base);
     }
 
     // INVENTORY: git.1.5

@@ -44,6 +44,8 @@ pub struct ServeArgs {
     pub max_sessions: usize,
     #[arg(long)]
     pub secure_cookie: bool,
+    #[arg(long)]
+    pub terminald_socket: Option<PathBuf>,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -70,6 +72,7 @@ pub struct AppConfig {
     pub session_ttl: Duration,
     pub max_sessions: usize,
     pub secure_cookie: bool,
+    pub terminald_socket: Option<PathBuf>,
 }
 
 impl ServeArgs {
@@ -87,6 +90,7 @@ impl ServeArgs {
             session_ttl: Duration::from_secs(self.session_ttl_secs),
             max_sessions: self.max_sessions,
             secure_cookie: self.secure_cookie,
+            terminald_socket: self.terminald_socket,
         }
     }
 }

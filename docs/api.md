@@ -16,7 +16,16 @@ to an `engine` call. Method names and error codes follow the existing
   Secure Boot rebuild. `job.cancel` terminates the session worker that is
   running a job.
 - `GET /api/terminal` upgrades to an interactive PTY login shell. It needs the
-  session cookie and the same origin check as the RPC endpoint.
+  session cookie and the same origin check as the RPC endpoint. The server
+  proxies the socket to `terminald`. The first text frame is
+  `{"type":"shell","session":"<page key>","root":...,"initialCommand":...,
+  "cols":80,"rows":24,"offset":<received bytes>,"reset":false}`. The server
+  answers with `{"type":"attached","offset":<byte offset>,"exited":false}`,
+  replays the buffered output from that offset as binary frames, then streams
+  live output. `input`, `resize`, `error`, and `exited` text frames follow the
+  same shape as the terminal protocol. The server namespaces the key with the
+  authenticated account. A reconnect with the same `session` and the last
+  `offset` resumes the existing shell instead of starting a new one.
 - `GET /api/lsp` upgrades to a `nixd` LSP bridge. It needs the session cookie and
   the same origin check as the RPC endpoint.
 - `GET /api/theme` returns the active base16 name.

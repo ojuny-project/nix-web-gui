@@ -1,12 +1,16 @@
 use std::io::Write;
 use std::os::unix::io::{AsRawFd, FromRawFd};
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use axum::extract::ws::{Message, WebSocket};
+use base64::Engine as _;
 use serde::Deserialize;
 use tokio::fs::File;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::unix::OwnedWriteHalf;
+use tokio::net::UnixStream;
 use uzers::os::unix::UserExt;
 
 #[derive(Debug, Deserialize)]
@@ -19,6 +23,16 @@ enum ClientMessage {
     Shell {
         root: Option<String>,
         initial_command: Option<String>,
+        #[serde(default)]
+        session: String,
+        #[serde(default)]
+        cols: u16,
+        #[serde(default)]
+        rows: u16,
+        #[serde(default)]
+        offset: u64,
+        #[serde(default)]
+        reset: bool,
     },
     Input {
         data: String,
@@ -26,6 +40,23 @@ enum ClientMessage {
     Resize {
         cols: u16,
         rows: u16,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum DaemonMessage {
+    Attached {
+        offset: u64,
+        #[serde(default)]
+        exited: bool,
+    },
+    Output {
+        data: String,
+    },
+    Exited {},
+    Error {
+        message: String,
     },
 }
 
@@ -40,12 +71,14 @@ impl Terminal {
         initial_command: Option<&str>,
         username: &str,
         drop_privileges: bool,
+        cols: u16,
+        rows: u16,
     ) -> Result<Self, String> {
         let mut master: libc::c_int = -1;
         let mut slave: libc::c_int = -1;
         let mut size = libc::winsize {
-            ws_row: 24,
-            ws_col: 80,
+            ws_row: rows.max(1),
+            ws_col: cols.max(1),
             ws_xpixel: 0,
             ws_ypixel: 0,
         };
@@ -356,10 +389,21 @@ fn set_nonblocking(file: &std::fs::File) -> std::io::Result<()> {
     Ok(())
 }
 
+struct ShellRequest {
+    root: Option<String>,
+    initial_command: Option<String>,
+    session: String,
+    cols: u16,
+    rows: u16,
+    offset: u64,
+    reset: bool,
+}
+
 pub async fn handle_socket(
     mut socket: WebSocket,
     username: String,
     dev_auth: bool,
+    terminald_socket: Option<PathBuf>,
 ) -> Result<(), String> {
     let first = tokio::time::timeout(std::time::Duration::from_secs(30), socket.recv())
         .await
@@ -372,19 +416,188 @@ pub async fn handle_socket(
     let ClientMessage::Shell {
         root,
         initial_command,
+        session,
+        cols,
+        rows,
+        offset,
+        reset,
     } = serde_json::from_str::<ClientMessage>(&text)
         .map_err(|error| format!("invalid terminal shell request: {error}"))?
     else {
         return Err("the first terminal message must be a shell request".to_string());
     };
-    let terminal = Terminal::spawn(
-        root.as_deref(),
-        initial_command.as_deref(),
-        &username,
-        !dev_auth,
-    )?;
-    terminal.run(socket).await;
+    let request = ShellRequest {
+        root,
+        initial_command,
+        session,
+        cols,
+        rows,
+        offset,
+        reset,
+    };
+    let cols = if request.cols == 0 { 80 } else { request.cols };
+    let rows = if request.rows == 0 { 24 } else { request.rows };
+    let Some(path) = terminald_socket else {
+        let terminal = Terminal::spawn(
+            request.root.as_deref(),
+            request.initial_command.as_deref(),
+            &username,
+            !dev_auth,
+            cols,
+            rows,
+        )?;
+        terminal.run(socket).await;
+        return Ok(());
+    };
+    proxy_socket(socket, &path, &username, dev_auth, request).await
+}
+
+async fn proxy_socket(
+    mut socket: WebSocket,
+    path: &Path,
+    username: &str,
+    dev_auth: bool,
+    request: ShellRequest,
+) -> Result<(), String> {
+    let stream = UnixStream::connect(path)
+        .await
+        .map_err(|error| format!("cannot reach the terminal daemon: {error}"))?;
+    let (read, mut write) = stream.into_split();
+    let mut reader = BufReader::new(read);
+    let key = format!("{username}:{}", request.session);
+    let cols = if request.cols == 0 { 80 } else { request.cols };
+    let rows = if request.rows == 0 { 24 } else { request.rows };
+    send_daemon(
+        &mut write,
+        serde_json::json!({
+            "type": "attach",
+            "session": key,
+            "account": username,
+            "cols": cols,
+            "rows": rows,
+            "root": request.root,
+            "initialCommand": request.initial_command,
+            "offset": request.offset,
+            "dropPrivileges": !dev_auth,
+            "reset": request.reset,
+        }),
+    )
+    .await?;
+
+    let mut line = String::new();
+    loop {
+        line.clear();
+        tokio::select! {
+            incoming = socket.recv() => {
+                match incoming {
+                    Some(Ok(Message::Text(text))) => {
+                        match serde_json::from_str::<ClientMessage>(text.as_str()) {
+                            Ok(ClientMessage::Input { data }) => {
+                                send_daemon(
+                                    &mut write,
+                                    serde_json::json!({"type": "input", "data": data}),
+                                )
+                                .await?;
+                            }
+                            Ok(ClientMessage::Resize { cols, rows }) => {
+                                send_daemon(
+                                    &mut write,
+                                    serde_json::json!({"type": "resize", "cols": cols, "rows": rows}),
+                                )
+                                .await?;
+                            }
+                            Ok(ClientMessage::Shell { .. }) => {
+                                let _ = socket
+                                    .send(Message::Text(
+                                        serde_json::json!({
+                                            "type": "error",
+                                            "message": "the login shell is already running"
+                                        })
+                                        .to_string()
+                                        .into(),
+                                    ))
+                                    .await;
+                            }
+                            Err(error) => {
+                                let _ = socket
+                                    .send(Message::Text(
+                                        serde_json::json!({
+                                            "type": "error",
+                                            "message": format!("invalid terminal message: {error}")
+                                        })
+                                        .to_string()
+                                        .into(),
+                                    ))
+                                    .await;
+                            }
+                        }
+                    }
+                    Some(Ok(Message::Close(_))) | None => break,
+                    Some(Ok(_)) => {}
+                    Some(Err(_)) => break,
+                }
+            }
+            read_line = reader.read_line(&mut line) => {
+                let count = read_line.map_err(|error| error.to_string())?;
+                if count == 0 {
+                    break;
+                }
+                match serde_json::from_str::<DaemonMessage>(&line)
+                    .map_err(|error| format!("invalid terminal daemon message: {error}"))?
+                {
+                    DaemonMessage::Output { data } => {
+                        let bytes = base64::engine::general_purpose::STANDARD
+                            .decode(data)
+                            .map_err(|error| format!("invalid terminal output: {error}"))?;
+                        if socket.send(Message::Binary(bytes.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    DaemonMessage::Attached { offset, exited } => {
+                        let _ = socket
+                            .send(Message::Text(
+                                serde_json::json!({
+                                    "type": "attached",
+                                    "offset": offset,
+                                    "exited": exited,
+                                })
+                                .to_string()
+                                .into(),
+                            ))
+                            .await;
+                    }
+                    DaemonMessage::Exited {} => {
+                        let _ = socket
+                            .send(Message::Text(
+                                serde_json::json!({"type": "exited"})
+                                    .to_string()
+                                    .into(),
+                            ))
+                            .await;
+                    }
+                    DaemonMessage::Error { message } => {
+                        let _ = socket
+                            .send(Message::Text(
+                                serde_json::json!({"type": "error", "message": message})
+                                    .to_string()
+                                    .into(),
+                            ))
+                            .await;
+                    }
+                }
+            }
+        }
+    }
     Ok(())
+}
+
+async fn send_daemon(write: &mut OwnedWriteHalf, value: serde_json::Value) -> Result<(), String> {
+    let mut text = value.to_string();
+    text.push('\n');
+    write
+        .write_all(text.as_bytes())
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -406,7 +619,7 @@ mod tests {
     }
 
     fn spawn_test_terminal(initial_command: Option<&str>) -> Terminal {
-        Terminal::spawn(Some("."), initial_command, &test_username(), false)
+        Terminal::spawn(Some("."), initial_command, &test_username(), false, 80, 24)
             .expect("terminal spawn")
     }
 
@@ -579,7 +792,7 @@ mod tests {
                 let sender = sender.clone();
                 async move {
                     ws.on_upgrade(move |socket| async move {
-                        let result = handle_socket(socket, test_username(), true).await;
+                        let result = handle_socket(socket, test_username(), true, None).await;
                         let _ = sender.send(result);
                     })
                 }
@@ -608,7 +821,14 @@ mod tests {
                 let sender = sender.clone();
                 async move {
                     ws.on_upgrade(move |socket| async move {
-                        match Terminal::spawn(None, Some("sleep 300"), &test_username(), false) {
+                        match Terminal::spawn(
+                            None,
+                            Some("sleep 300"),
+                            &test_username(),
+                            false,
+                            80,
+                            24,
+                        ) {
                             Ok(terminal) => {
                                 let _ = pid_sender.send(terminal.child.id());
                                 terminal.run(socket).await;
@@ -638,6 +858,7 @@ mod tests {
             ClientMessage::Shell {
                 root,
                 initial_command,
+                ..
             } => {
                 assert_eq!(root.as_deref(), Some("/srv/flake"));
                 assert_eq!(initial_command.as_deref(), Some("printf hello"));
@@ -688,6 +909,16 @@ mod tests {
         Terminal::resize_fd(terminal.master.as_raw_fd(), 100, 40).unwrap();
         write_command(&mut terminal, "stty size").await;
         read_until(&mut terminal, "40 100").await;
+        let _ = terminal.child.kill();
+        let _ = terminal.child.wait();
+    }
+
+    #[tokio::test]
+    async fn spawn_uses_the_requested_size() {
+        let mut terminal =
+            Terminal::spawn(Some("."), None, &test_username(), false, 120, 36).unwrap();
+        write_command(&mut terminal, "stty size").await;
+        read_until(&mut terminal, "36 120").await;
         let _ = terminal.child.kill();
         let _ = terminal.child.wait();
     }
@@ -905,5 +1136,88 @@ mod tests {
         }
         assert!(gone, "the shell process {pid} is still alive");
         task.abort();
+    }
+
+    // INVENTORY: terminald.4.1
+    #[tokio::test]
+    async fn proxies_sessions_to_the_terminal_daemon() {
+        let path = std::env::temp_dir().join(format!("nwg-proxy-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let expected_session = format!("{}:page", test_username());
+        let daemon = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read, mut write) = stream.into_split();
+            let mut reader = BufReader::new(read);
+            let mut line = String::new();
+            reader.read_line(&mut line).await.unwrap();
+            let attach: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(attach["type"], "attach");
+            assert_eq!(attach["session"], expected_session);
+            assert_eq!(attach["offset"], 7);
+            assert_eq!(attach["dropPrivileges"], false);
+            assert_eq!(attach["cols"], 80);
+            assert_eq!(attach["rows"], 24);
+            write
+                .write_all(
+                    b"{\"type\":\"attached\",\"offset\":7,\"exited\":false}\n{\"type\":\"output\",\"data\":\"UkVQTEFZ\"}\n",
+                )
+                .await
+                .unwrap();
+            line.clear();
+            reader.read_line(&mut line).await.unwrap();
+            let input: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(input["type"], "input");
+            assert_eq!(input["data"], "x");
+            write
+                .write_all(b"{\"type\":\"output\",\"data\":\"TElWRQ==\"}\n")
+                .await
+                .unwrap();
+        });
+
+        let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = tcp.local_addr().unwrap();
+        let socket_path = path.clone();
+        let app = Router::new().route(
+            "/api/terminal",
+            get(move |ws: axum::extract::ws::WebSocketUpgrade| {
+                let socket_path = socket_path.clone();
+                async move {
+                    ws.on_upgrade(move |socket| async move {
+                        let _ =
+                            handle_socket(socket, test_username(), true, Some(socket_path)).await;
+                    })
+                }
+            }),
+        );
+        let task = tokio::spawn(async move {
+            axum::serve(tcp, app).await.unwrap();
+        });
+
+        let mut client = WsClient::connect(address).await;
+        client
+            .send_text(
+                &json!({"type": "shell", "session": "page", "offset": 7, "cols": 80, "rows": 24})
+                    .to_string(),
+            )
+            .await;
+        let (opcode, payload) = client.next_frame().await.expect("attached frame");
+        assert_eq!(opcode, 0x1);
+        let attached: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+        assert_eq!(attached["type"], "attached");
+        assert_eq!(attached["offset"], 7);
+        let (opcode, payload) = client.next_frame().await.expect("replay frame");
+        assert_eq!(opcode, 0x2);
+        assert_eq!(String::from_utf8_lossy(&payload), "REPLAY");
+        client
+            .send_text(&json!({"type": "input", "data": "x"}).to_string())
+            .await;
+        let (opcode, payload) = client.next_frame().await.expect("live frame");
+        assert_eq!(opcode, 0x2);
+        assert_eq!(String::from_utf8_lossy(&payload), "LIVE");
+        client.send_close().await;
+        daemon.await.unwrap();
+        task.abort();
+        let _ = std::fs::remove_file(&path);
     }
 }

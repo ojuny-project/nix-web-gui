@@ -85,6 +85,11 @@ services.nix-web-gui = {
 | `services.nix-web-gui.sessionTtlSeconds` | positive int | `43200` | Passed as `--session-ttl-secs` |
 | `services.nix-web-gui.maxSessions` | positive int | `16` | Passed as `--max-sessions` |
 | `services.nix-web-gui.secureCookie` | bool | false | Passed as `--secure-cookie` |
+| `services.nix-web-gui.terminald.enable` | bool | true | Start the persistent terminal daemon and proxy `/api/terminal` through it |
+| `services.nix-web-gui.terminald.package` | package | `packages.terminald` | Daemon binary; pin it separately from the web server |
+| `services.nix-web-gui.terminald.socket` | string | `/run/nix-web-gui-terminald.sock` | Daemon socket and `--terminald-socket` |
+| `services.nix-web-gui.terminald.group` | string | `nix-web-gui` | Group that owns the socket; the default group is created |
+| `services.nix-web-gui.terminald.idleSeconds` | positive int | `3600` | Time a detached shell is kept |
 
 The module:
 
@@ -95,7 +100,10 @@ The module:
 - starts `nix-web-gui serve` as `root` with `NoNewPrivileges = false`,
   `Restart = on-failure`, and `RestartSec = 2s`;
 - passes `--flake`, `--session-ttl-secs`, `--max-sessions`, one
-  `--allowed-group` per entry, and `--secure-cookie` only when enabled;
+  `--allowed-group` per entry, `--secure-cookie` only when enabled, and
+  `--terminald-socket` when `terminald.enable` is true;
+- starts `nix-web-gui-terminald` as `root` with `Restart = always`, after
+  `network.target`, and makes the web service want and order after it;
 - adds `services.nix-web-gui.port` to
   `networking.firewall.allowedTCPPorts` only when `openFirewall` is true and
   the listen address is not `127.0.0.1`.

@@ -177,11 +177,19 @@ descent to the scanner. The enforcement test is
 ## Terminal and LSP
 
 `GET /api/terminal` upgrades to a WebSocket only with a valid session cookie and
-an allowed Origin. The PTY starts an interactive login shell after the root
-parent drops to the authenticated device account, using the same uid, gid,
-groups, HOME, and XDG environment as a settings worker. The shell is not root. A
-command that needs root must use the account's `sudo` policy and prompt inside
-the terminal. Closing the socket kills the shell.
+an allowed Origin. The PTY is owned by `terminald`, a root daemon separate from
+the web server. The daemon starts an interactive login shell after dropping to
+the authenticated device account, using the same uid, gid, groups, HOME, and XDG
+environment as a settings worker. The shell is not root. A command that needs
+root must use the account's `sudo` policy and prompt inside the terminal.
+Closing the WebSocket only detaches the browser. The shell keeps running, keeps
+its output buffer, and ends when it exits, when the client sends `close`, or
+after `terminald.idleSeconds` without an attached client. The daemon socket is
+mode `0660` and owned by the configured group, and it is reachable only by the
+root web server. Sessions are keyed by the authenticated account plus a random
+per-tab key the page stores in `sessionStorage`, so one account cannot attach to
+another account's shell, another tab gets its own shell, and the same tab can
+reattach after a web server restart or a re-login.
 
 `GET /api/lsp` uses the same session and Origin checks. It starts one `nixd` per
 editor socket as the signed-in account, with the same uid, gid, groups, HOME and

@@ -76,6 +76,7 @@ async fn popout(args: PopoutArgs) -> Result<(), Box<dyn Error>> {
         session_ttl_secs: 43_200,
         max_sessions: 16,
         secure_cookie: false,
+        terminald_socket: None,
     };
     let config = Arc::new(serve_args.into_config());
     let listener = TcpListener::bind(config.listen).await?;

@@ -43,6 +43,7 @@
             withOjunyWidgets = false;
             pname = "nix-web-gui-minimal";
           };
+          terminald = pkgs.callPackage ./nix/terminald.nix { };
           container = import ./nix/container.nix {
             inherit pkgs;
             package = self.packages.${system}.default;
@@ -63,6 +64,13 @@
           # INVENTORY: flake.5.1
           default = self.packages.${system}.default;
           minimal = self.packages.${system}.nix-web-gui-minimal;
+          terminald = self.packages.${system}.terminald;
+          terminald-proxy = pkgs.runCommand "check-terminald-proxy" { } ''
+            ${self.packages.${system}.default}/bin/nix-web-gui serve --help > help.txt
+            grep -q -- "--terminald-socket" help.txt
+            test -x ${self.packages.${system}.terminald}/bin/terminald
+            touch $out
+          '';
           # INVENTORY: flake.5.2
           boundaries = pkgs.runCommand "check-boundaries" { } ''
             cd ${self}
@@ -224,11 +232,9 @@
             name: config: lib.nameValuePair "system-${name}" config.config.system.build.toplevel
           ) systemOutputs
           // {
-            full =
-              (pkgs.linkFarm "nix-web-gui-full" outputs)
-              // {
-                paths = builtins.map (output: output.path) outputs;
-              };
+            full = (pkgs.linkFarm "nix-web-gui-full" outputs) // {
+              paths = builtins.map (output: output.path) outputs;
+            };
             checks = builtins.removeAttrs self.checks.${system} [ "hydra-jobs" ];
           };
       }

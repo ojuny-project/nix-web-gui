@@ -346,6 +346,11 @@ pub fn handle_with_progress(
                 .map(|diff| json!({ "diff": diff }))
                 .map_err(|error| (-32012, error))
         }),
+        "git.fetch" => with_settings(session, |settings| {
+            git::fetch(&settings.root)
+                .map(|_| json!({ "fetched": true }))
+                .map_err(|error| (-32012, error))
+        }),
         "git.pull" => with_settings(session, |settings| {
             git::pull_ff_only(&settings.root)
                 .map(|_| json!({ "pulled": true }))
@@ -2005,6 +2010,7 @@ mod tests {
         assert!(response["result"]["plugins"].as_array().unwrap().is_empty());
         assert!(!response["result"]["error"].as_str().unwrap().is_empty());
         let _ = std::fs::remove_dir_all(root);
+        drop(_path);
         let _ = std::fs::remove_dir_all(bin);
     }
 
@@ -2032,6 +2038,7 @@ mod tests {
             .unwrap()
             .contains("PluginSettings"));
         let _ = std::fs::remove_dir_all(root);
+        drop(_path);
         let _ = std::fs::remove_dir_all(bin);
     }
 
@@ -2056,6 +2063,7 @@ mod tests {
         assert_eq!(controls[0]["kind"], "bool");
         assert_eq!(controls[1]["kind"], "text");
         let _ = std::fs::remove_dir_all(root);
+        drop(_path);
         let _ = std::fs::remove_dir_all(bin);
     }
 
@@ -2307,6 +2315,7 @@ mod tests {
         );
         assert_eq!(response["result"]["hash"], "$y$j9T$abc");
         let _ = std::fs::remove_dir_all(root);
+        drop(_path);
         let _ = std::fs::remove_dir_all(bin);
     }
 
@@ -2338,6 +2347,7 @@ mod tests {
         assert!(!argv.contains("S3CRET-MARKER"), "{argv}");
         assert!(stdin.contains("S3CRET-MARKER"), "{stdin}");
         let _ = std::fs::remove_dir_all(root);
+        drop(_path);
         let _ = std::fs::remove_dir_all(bin);
         let _ = std::fs::remove_dir_all(capture);
     }
@@ -2487,6 +2497,7 @@ mod tests {
     // INVENTORY: rpc.17.3
     #[test]
     fn apply_run_substitutes_the_plain_value() {
+        let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
         let (root, mut session) = root(
             "apply-plain",
             "  /* @option widget = \"text\"; applyCommand = \"echo %%val%%\"; */\n  demo.value = \"before\";",
@@ -2496,7 +2507,7 @@ mod tests {
             "apply.run",
             json!({"path": "demo.value", "value": "\"hello world\""}),
         );
-        assert_eq!(response["result"]["applied"], true);
+        assert_eq!(response["result"]["applied"], true, "{response}");
         assert!(notes.iter().any(|note| note["params"]["line"]
             .as_str()
             .unwrap_or_default()
@@ -2581,6 +2592,7 @@ mod tests {
         assert_eq!(response["error"]["message"], "rebuild command failed: last");
         let _ = std::fs::remove_dir_all(root);
         let _ = std::fs::remove_dir_all(home);
+        drop(_path);
         let _ = std::fs::remove_dir_all(bin);
     }
 
@@ -2636,6 +2648,7 @@ mod tests {
         assert!(stdin.contains("S3CRET-MARKER"), "{stdin}");
         let _ = std::fs::remove_dir_all(sudo_root);
         let _ = std::fs::remove_dir_all(home);
+        drop(_path);
         let _ = std::fs::remove_dir_all(bin);
         let _ = std::fs::remove_dir_all(capture);
     }
@@ -3385,6 +3398,7 @@ mod tests {
     // INVENTORY: rpc.4.3
     #[test]
     fn apply_run_forwards_each_command_output_line() {
+        let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
         let (root, mut session) = root(
             "apply-lines",
             "  /* @option widget = \"text\"; applyCommand = \"printf 'one\\\\ntwo\\\\n'\"; */\n  demo.value = \"before\";",
@@ -3408,6 +3422,7 @@ mod tests {
     // INVENTORY: rpc.4.4
     #[test]
     fn a_failed_apply_run_never_reports_a_writing_line() {
+        let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
         let (root, mut session) = root(
             "apply-failure",
             "  /* @option widget = \"text\"; applyCommand = \"exit 1\"; */\n  demo.value = \"before\";",

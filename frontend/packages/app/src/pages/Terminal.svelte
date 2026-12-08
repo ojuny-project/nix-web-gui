@@ -15,6 +15,35 @@
   let observer: ResizeObserver | null = null;
   let pendingInitialCommand = initialCommand;
   let previousInitialCommand = initialCommand;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectDelay = 1000;
+  let disposed = false;
+  let sessionKey = storedSessionKey() ?? freshSessionKey();
+  let receivedOffset = 0;
+  let resetRequested = false;
+  let sessionEnded = false;
+
+  function storedSessionKey(): string | null {
+    try {
+      return window.sessionStorage.getItem("nwg.terminal.session");
+    } catch {
+      return null;
+    }
+  }
+
+  function freshSessionKey(): string {
+    const values = new Uint8Array(16);
+    crypto.getRandomValues(values);
+    const key = Array.from(values, (value) =>
+      value.toString(16).padStart(2, "0"),
+    ).join("");
+    try {
+      window.sessionStorage.setItem("nwg.terminal.session", key);
+    } catch {
+      // Private mode without storage still works, with a per-load key.
+    }
+    return key;
+  }
 
   $: if (initialCommand !== previousInitialCommand) {
     previousInitialCommand = initialCommand;
@@ -79,11 +108,19 @@
       fit?.fit();
     });
     if (host) observer.observe(host);
+    document.fonts?.ready.then(() => {
+      if (!disposed) fit?.fit();
+    });
     connect();
     return () => observer?.disconnect();
   });
 
   onDestroy(() => {
+    disposed = true;
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
     socket?.close();
     socket = null;
     terminal?.dispose();
@@ -97,73 +134,15 @@
     }
   }
 
-  function onTerminalKeydown(event: KeyboardEvent) {
-    if (!host || event.target !== host) return;
-    const key = event.key;
-    if (event.metaKey) return;
-    if (event.ctrlKey) {
-      if (key.length !== 1) return;
-      const code = key.toUpperCase().charCodeAt(0);
-      if (code < 64 || code > 95) return;
-      event.preventDefault();
-      sendInput(String.fromCharCode(code - 64));
-      return;
-    }
-    let data: string;
-    switch (key) {
-      case "Enter":
-        data = "\r";
-        break;
-      case "Backspace":
-        data = "\x7f";
-        break;
-      case "Tab":
-        data = "\t";
-        break;
-      case "Escape":
-        data = "\x1b";
-        break;
-      case "ArrowUp":
-        data = "\x1b[A";
-        break;
-      case "ArrowDown":
-        data = "\x1b[B";
-        break;
-      case "ArrowRight":
-        data = "\x1b[C";
-        break;
-      case "ArrowLeft":
-        data = "\x1b[D";
-        break;
-      case "Home":
-        data = "\x1b[H";
-        break;
-      case "End":
-        data = "\x1b[F";
-        break;
-      case "Delete":
-        data = "\x1b[3~";
-        break;
-      default:
-        if (key.length === 1 && !event.altKey) data = key;
-        else return;
-    }
-    event.preventDefault();
-    sendInput(data);
-  }
-
-  function onTerminalPaste(event: ClipboardEvent) {
-    if (!host || event.target !== host) return;
-    const text = event.clipboardData?.getData("text");
-    if (text) sendInput(text);
-    event.preventDefault();
+  function selectTerminal() {
+    terminal?.focus();
   }
 
   function connect() {
-    if (!terminal) return;
+    if (!terminal || disposed) return;
     socket?.close();
-    terminal.reset();
-    host?.focus();
+    socket = null;
+    terminal.focus();
     status = "Connecting...";
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const connection = new WebSocket(
@@ -173,24 +152,53 @@
     connection.binaryType = "arraybuffer";
     connection.onopen = () => {
       if (socket !== connection) return;
-      status = "Connected";
+      reconnectDelay = 1000;
       const command = pendingInitialCommand.trim();
       pendingInitialCommand = "";
+      const cols = terminal?.cols ?? 80;
+      const rows = terminal?.rows ?? 24;
       connection.send(
         JSON.stringify({
           type: "shell",
           root: root || null,
           initialCommand: command || null,
+          session: sessionKey,
+          cols,
+          rows,
+          offset: receivedOffset,
+          reset: resetRequested,
         }),
       );
       fit?.fit();
-      host?.focus();
+      connection.send(
+        JSON.stringify({
+          type: "resize",
+          cols: terminal?.cols ?? cols,
+          rows: terminal?.rows ?? rows,
+        }),
+      );
+      terminal?.focus();
     };
     connection.onmessage = (event) => {
       if (socket !== connection) return;
       if (typeof event.data === "string") {
         try {
           const message = JSON.parse(event.data);
+          if (message.type === "attached") {
+            if (typeof message.offset === "number") receivedOffset = message.offset;
+            if (message.exited) {
+              endSession(false);
+            } else {
+              sessionEnded = false;
+              resetRequested = false;
+              status = "Connected";
+            }
+            return;
+          }
+          if (message.type === "exited") {
+            endSession(true);
+            return;
+          }
           if (message.type === "error") {
             terminal?.write(`\r\n\x1b[31m${message.message}\x1b[0m\r\n`);
             status = message.message;
@@ -200,28 +208,78 @@
         }
         return;
       }
-      terminal?.write(new Uint8Array(event.data));
+      const bytes = new Uint8Array(event.data);
+      terminal?.write(bytes);
+      receivedOffset += bytes.byteLength;
     };
     connection.onerror = () => {
       if (socket !== connection) return;
-      status = "Terminal connection failed";
+      status = "Terminal connection failed; reconnecting";
+      scheduleReconnect();
     };
     connection.onclose = () => {
-      if (socket !== connection) return;
-      status = "Disconnected";
-      terminal?.write("\r\n\x1b[90m[disconnected]\x1b[0m\r\n");
+      if (socket !== connection || disposed) return;
+      if (sessionEnded) {
+        status = "Session ended";
+        return;
+      }
+      status = "Disconnected; reconnecting";
+      terminal?.write("\r\n\x1b[90m[disconnected, reconnecting]\x1b[0m\r\n");
+      scheduleReconnect();
     };
+  }
+
+  function endSession(announce: boolean) {
+    if (!sessionEnded) {
+      sessionEnded = true;
+      status = "Session ended";
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    }
+    if (announce) {
+      terminal?.write(
+        "\r\n\x1b[90m[terminal session ended; press Reconnect]\x1b[0m\r\n",
+      );
+    }
+  }
+
+  function scheduleReconnect() {
+    if (disposed || reconnectTimer) return;
+    const delay = reconnectDelay;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      reconnectDelay = Math.min(reconnectDelay * 2, 10000);
+      connect();
+    }, delay);
+  }
+
+  function reconnectNow() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (sessionEnded) {
+      sessionKey = freshSessionKey();
+      receivedOffset = 0;
+      resetRequested = true;
+      sessionEnded = false;
+      pendingInitialCommand = initialCommand;
+    }
+    reconnectDelay = 1000;
+    connect();
   }
 
   function clear() {
     terminal?.reset();
-    host?.focus();
+    terminal?.focus();
   }
 </script>
 
 <div class="terminal-page">
   <div class="terminal-toolbar">
-    <button onclick={connect}>Reconnect</button>
+    <button onclick={reconnectNow}>Reconnect</button>
     <button class="ghost" onclick={clear}>Clear</button>
     <span class="muted small">{status}</span>
   </div>
@@ -231,14 +289,18 @@
   </p>
   <div
     class="terminal-host"
+    bind:this={host}
     role="textbox"
     aria-multiline="true"
     aria-label="Interactive terminal"
     tabindex="0"
-    bind:this={host}
-    onclick={() => host?.focus()}
-    onkeydown={onTerminalKeydown}
-    onpaste={onTerminalPaste}
+    onclick={selectTerminal}
+    onkeydown={(event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectTerminal();
+      }
+    }}
   ></div>
 </div>
 

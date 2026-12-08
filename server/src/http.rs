@@ -610,8 +610,15 @@ async fn terminal_socket(
     let session = require_session(&state, &jar)?;
     let username = session.username.clone();
     let dev_auth = state.config.dev_auth;
+    let terminald_socket = state.config.terminald_socket.clone();
     Ok(ws.on_upgrade(move |socket| async move {
-        if let Err(error) = crate::terminal::handle_socket(socket, username.clone(), dev_auth).await
+        if let Err(error) = crate::terminal::handle_socket(
+            socket,
+            username.clone(),
+            dev_auth,
+            terminald_socket.clone(),
+        )
+        .await
         {
             tracing::warn!(user = %username, %error, "terminal socket failed");
         }
@@ -747,6 +754,7 @@ mod tests {
                 session_ttl: Duration::from_secs(60),
                 max_sessions: 8,
                 secure_cookie: false,
+                terminald_socket: None,
             }),
             sessions: Arc::new(SessionStore::default()),
             theme: ThemeStore::new(theme_path),
@@ -787,8 +795,7 @@ mod tests {
 
     #[tokio::test]
     async fn static_files_are_never_cached() {
-        let base =
-            std::env::temp_dir().join(format!("nix-web-gui-static-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("nix-web-gui-static-{}", std::process::id()));
         let assets = base.join("assets");
         std::fs::create_dir_all(&assets).unwrap();
         std::fs::write(base.join("index.html"), "<html></html>").unwrap();
@@ -1110,6 +1117,7 @@ mod engine_tests {
                 session_ttl: Duration::from_secs(60),
                 max_sessions: 8,
                 secure_cookie: false,
+                terminald_socket: None,
             }),
             sessions: Arc::new(SessionStore::default()),
             theme: ThemeStore::new("/tmp/nix-web-gui-engine-test-theme".into()),
@@ -1335,6 +1343,7 @@ mod inventory_tests {
                 session_ttl: Duration::from_secs(ttl),
                 max_sessions: 8,
                 secure_cookie,
+                terminald_socket: None,
             }),
             sessions: Arc::new(SessionStore::default()),
             theme: ThemeStore::new(theme_file.into()),

@@ -29,6 +29,8 @@ server/                  nix-web-gui product
   src/auth/              PAM, browser sessions, login throttle
   src/config.rs          CLI and runtime configuration
   src/main.rs            serve, popout, worker, cleanup and theme tasks
+  src/terminal.rs        browser terminal socket and terminald proxy
+  src/bin/terminald.rs   persistent PTY daemon
 
 frontend/packages/ui/    reusable Svelte renderer
   src/lib/components/    Control, Field, Panel
@@ -157,6 +159,34 @@ cross-user reads and writes are rejected by Unix permissions. The engine also
 confines edits to the open root in `src/paths.rs`, but that is a second check,
 not the isolation boundary.
 
+## Terminal daemon
+
+`terminald` owns every interactive PTY. It runs as root, listens on a Unix
+socket (default `/run/nix-web-gui-terminald.sock`, mode `0660`, owned by the
+configured group), and drops to the requested account for each shell exactly as
+the worker spawn does: `setgroups`, `setgid`, `setuid`, then the login shell.
+The web server keeps the cookie and Origin checks and proxies `/api/terminal` to
+the daemon, so it no longer starts PTYs itself.
+
+The daemon and each server connection speak newline-delimited JSON. A client
+sends one `attach` with the session key, account, size, and the last received
+byte offset. The daemon answers `attached` with the offset it will send from,
+replays the buffered output, and then streams live output as base64 `output`
+frames. `input`, `resize`, and `close` follow. Every session keeps a 1 MiB ring
+buffer with absolute offsets, so a reconnect after a web server restart gets
+exactly the bytes it missed. The server namespaces the key with the
+authenticated account, and the page keeps its random key in `sessionStorage`, so
+a reload or a re-login in the same tab reattaches while another tab gets its own
+shell. `close` or `terminald.idleSeconds` without a client ends the session; a
+shell that exits is reported with an `exited` frame.
+
+The daemon is packaged by `nix/terminald.nix` and exposed as
+`packages.<system>.terminald`. The NixOS module starts it automatically and
+passes `--terminald-socket` to the web server. `services.nix-web-gui.terminald`
+exposes the package, socket, group, and idle timeout. Pin the package separately
+from the web server input; a unit whose `ExecStart` follows the web server
+package restarts on every switch and loses the shells it is meant to keep.
+
 ## Startup and config
 
 `GET /api/state` runs in the root parent and returns the initial flake from
@@ -272,8 +302,9 @@ prompts, file descriptors, or environment updates after spawn.
 ## HTTP surface
 
 `/api/health`, `/api/login`, `/api/logout`, `/api/me`, `/api/state`,
-`/api/theme`, `/api/rpc`, and `/api/events` are the API routes. The rest of the
-path is served from the built frontend with `index.html` as the fallback.
+`/api/theme`, `/api/rpc`, `/api/events`, `/api/terminal`, and `/api/lsp` are the
+API routes. The rest of the path is served from the built frontend with
+`index.html` as the fallback.
 
 A middleware adds the CSP and the security headers to every response. Login
 failures are throttled per username. `tracing` records login success, login
