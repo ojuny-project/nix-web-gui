@@ -138,7 +138,7 @@ in
         type = types.package;
         default = self.packages.${pkgs.stdenv.hostPlatform.system}.terminald;
         defaultText = literalExpression "self.packages.${pkgs.stdenv.hostPlatform.system}.terminald";
-        description = "The terminal daemon package. Pin this separately from the web server so routine nix-web-gui updates do not change the unit and do not restart running terminals.";
+        description = "The terminal daemon package. The flake pins its source to a fixed revision through the `terminald-source` input, so routine nix-web-gui updates do not change the unit and do not restart running terminals.";
       };
 
       socket = mkOption {

@@ -86,7 +86,7 @@ services.nix-web-gui = {
 | `services.nix-web-gui.maxSessions` | positive int | `16` | Passed as `--max-sessions` |
 | `services.nix-web-gui.secureCookie` | bool | false | Passed as `--secure-cookie` |
 | `services.nix-web-gui.terminald.enable` | bool | true | Start the persistent terminal daemon and proxy `/api/terminal` through it |
-| `services.nix-web-gui.terminald.package` | package | `packages.terminald` | Daemon binary; pin it separately from the web server |
+| `services.nix-web-gui.terminald.package` | package | `packages.terminald` | Daemon binary built from the flake's `terminald-source` pin |
 | `services.nix-web-gui.terminald.socket` | string | `/run/nix-web-gui-terminald.sock` | Daemon socket and `--terminald-socket` |
 | `services.nix-web-gui.terminald.group` | string | `nix-web-gui` | Group that owns the socket; the default group is created |
 | `services.nix-web-gui.terminald.idleSeconds` | positive int | `3600` | Time a detached shell is kept |

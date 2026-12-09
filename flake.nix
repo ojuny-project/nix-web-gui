@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
+    terminald-source = {
+      url = "github:ojuny-project/nix-web-gui/a9c6af01d2763c0a8f443a9b047db98e6b978a68";
+      flake = false;
+    };
   };
 
   outputs =
@@ -11,6 +15,7 @@
       self,
       nixpkgs,
       flake-utils,
+      terminald-source,
     }:
     flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" ] (
       system:
@@ -43,7 +48,7 @@
             withOjunyWidgets = false;
             pname = "nix-web-gui-minimal";
           };
-          terminald = pkgs.callPackage ./nix/terminald.nix { };
+          terminald = pkgs.callPackage "${terminald-source}/nix/terminald.nix" { };
           container = import ./nix/container.nix {
             inherit pkgs;
             package = self.packages.${system}.default;
