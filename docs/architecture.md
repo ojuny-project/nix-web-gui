@@ -184,12 +184,12 @@ The daemon is packaged by `nix/terminald.nix` and exposed as
 `packages.<system>.terminald`. The flake pins the daemon source to a fixed
 revision through the `terminald-source` input and builds `nix/terminald.nix`
 from that source, so `packages.<system>.terminald` keeps the same store path
-while the rest of the flake moves. The NixOS module starts it automatically and
-passes `--terminald-socket` to the web server. `services.nix-web-gui.terminald`
-exposes the package, socket, group, and idle timeout. Move the pin by changing
-the revision in `flake.nix` and refreshing the lock; a unit whose `ExecStart`
-follows the web server package would restart on every switch and lose the
-shells it is meant to keep.
+across nix-web-gui updates. A nixpkgs update still rebuilds it. The NixOS module
+starts it automatically and passes `--terminald-socket` to the web server.
+`services.nix-web-gui.terminald` exposes the package, socket, group, and idle
+timeout. Move the pin by changing the revision in `flake.nix` and refreshing the
+lock; a unit whose `ExecStart` follows the web server package would restart on
+every switch and lose the shells it is meant to keep.
 
 ## Startup and config
 
