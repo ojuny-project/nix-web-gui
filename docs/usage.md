@@ -333,7 +333,8 @@ The sidebar `Terminal` page opens an xterm.js terminal connected to
 `/api/terminal`. It starts an interactive login shell for the signed-in device
 account, under a PTY owned by the `terminald` service. There is no command box:
 type directly in the terminal. `cd`, `export`, `sudo` and full-screen programs
-such as `cfdisk` or `htop` work for the whole session.
+such as `cfdisk` or `htop` work for the whole session. `Clear` removes the
+previous lines and keeps the current prompt line, like the `clear` command.
 
 `Open cfdisk` and `Apply filesystem` open the terminal with the command already
 typed, then leave the shell running after it exits.

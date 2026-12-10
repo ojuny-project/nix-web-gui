@@ -266,10 +266,17 @@ impl Daemon {
                 session.mark_exited();
             }
         }
-        if let Some(session) = sessions.get(key) {
+        if let Some(session) = sessions.get(key).cloned() {
             session.touch();
             let _ = session.resize(cols, rows);
-            return Ok(session.clone());
+            drop(sessions);
+            if let Some(command) = initial_command {
+                let command = command.trim();
+                if !command.is_empty() {
+                    let _ = session.write(format!("{command}\n").as_bytes()).await;
+                }
+            }
+            return Ok(session);
         }
         let session = spawn_session(root, account, cols, rows, initial_command, drop_privileges)?;
         sessions.insert(key.to_string(), session.clone());
@@ -888,6 +895,77 @@ mod tests {
             .unwrap();
         read_output_containing(&mut reader, "36 120").await;
         send(&mut write, json!({"type": "close", "session": "resized"}))
+            .await
+            .unwrap();
+        second.await.unwrap().unwrap();
+    }
+
+    // INVENTORY: terminald.2.10
+    #[tokio::test]
+    async fn attaching_to_an_existing_session_runs_its_initial_command() {
+        let daemon = Arc::new(Daemon {
+            socket: PathBuf::from("/tmp/nwg-terminald-initial.sock"),
+            group: None,
+            idle: Duration::from_secs(60),
+            sessions: Mutex::new(HashMap::new()),
+        });
+        let (client, server) = UnixStream::pair().unwrap();
+        let first = {
+            let daemon = daemon.clone();
+            tokio::spawn(async move { daemon.handle(server).await })
+        };
+        let (read, mut write) = client.into_split();
+        let mut reader = BufReader::new(read);
+        send(
+            &mut write,
+            json!({
+                "type": "attach",
+                "session": "initial",
+                "account": account(),
+                "cols": 80,
+                "rows": 24,
+                "offset": 0,
+                "dropPrivileges": false,
+            }),
+        )
+        .await
+        .unwrap();
+        let attached = read_message(&mut reader).await;
+        assert_eq!(attached["type"], "attached");
+        send(&mut write, json!({"type": "input", "data": "printf 'FIRST\\n'\n"}))
+            .await
+            .unwrap();
+        read_output_containing(&mut reader, "FIRST").await;
+        drop(reader);
+        drop(write);
+        first.await.unwrap().unwrap();
+
+        let (client, server) = UnixStream::pair().unwrap();
+        let second = {
+            let daemon = daemon.clone();
+            tokio::spawn(async move { daemon.handle(server).await })
+        };
+        let (read, mut write) = client.into_split();
+        let mut reader = BufReader::new(read);
+        send(
+            &mut write,
+            json!({
+                "type": "attach",
+                "session": "initial",
+                "account": account(),
+                "cols": 80,
+                "rows": 24,
+                "offset": 0,
+                "dropPrivileges": false,
+                "initialCommand": "printf 'SECOND\\n'",
+            }),
+        )
+        .await
+        .unwrap();
+        let attached = read_message(&mut reader).await;
+        assert_eq!(attached["type"], "attached");
+        read_output_containing(&mut reader, "SECOND").await;
+        send(&mut write, json!({"type": "close", "session": "initial"}))
             .await
             .unwrap();
         second.await.unwrap().unwrap();

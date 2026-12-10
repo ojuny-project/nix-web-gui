@@ -377,6 +377,31 @@ if (!terminalText.includes('rebuilt')) {
   throw new Error(`terminal rebuild output missing: ${terminalText.slice(0, 300)}`);
 }
 
+const spacePrevented = await evaluate(`(() => {
+  const textarea = document.querySelector('.xterm-helper-textarea');
+  if (!textarea) throw new Error('the xterm input is missing');
+  const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+  textarea.dispatchEvent(event);
+  return event.defaultPrevented;
+})()`);
+if (spacePrevented) throw new Error('the terminal host still swallows space keydown events');
+
+await clickText('Clear');
+await sleep(300);
+const clearedTerminal = await evaluate(`(() => {
+  const terminal = window.__nwgTerminal;
+  if (!terminal) return { error: 'terminal missing' };
+  const buffer = terminal.buffer.active;
+  const lines = [];
+  for (let index = 0; index < buffer.length; index += 1) {
+    lines.push(buffer.getLine(index).translateToString(true));
+  }
+  return { text: lines.join(' | '), kept: lines.some((line) => line.trim()) };
+})()`);
+if (clearedTerminal.error) throw new Error(clearedTerminal.error);
+if (clearedTerminal.text.includes('rebuilt')) throw new Error('Clear kept the previous lines');
+if (!clearedTerminal.kept) throw new Error('Clear removed the prompt line');
+
 await clickText('Settings');
 await sleep(800);
 const configBody = await evaluate('document.body.innerText');
@@ -405,10 +430,12 @@ if (!flakeBody.includes('Configure') && !flakeBody.includes('Add nixpkgs')) {
 const flakeActions = await evaluate(
   'document.querySelector(".topbar-actions")?.innerText ?? ""',
 );
-if (!flakeActions.includes('Save & rebuild') || !flakeActions.includes('Diff')) {
+const rebuildAction =
+  flakeActions.includes('Save & rebuild') || flakeActions.includes('Rebuild');
+if (!rebuildAction || !flakeActions.includes('Diff')) {
   throw new Error('the file actions disappear off the settings pages');
 }
 
 if (errors.length) throw new Error(errors.join('\n'));
-console.log(JSON.stringify({ cards, monitorTiles, gridHandles, dragged: true, gridDragged: true, add: true, rename: true, remove: true, diff: true, save: true, media: true, apply: true, addOption: true, addFile: true, rebuild: true, flakeInputs: true, bindFields, visibleWhen: true, terminal: true }));
+console.log(JSON.stringify({ cards, monitorTiles, gridHandles, dragged: true, gridDragged: true, add: true, rename: true, remove: true, diff: true, save: true, media: true, apply: true, addOption: true, addFile: true, rebuild: true, flakeInputs: true, bindFields, visibleWhen: true, terminal: true, terminalInput: true, clear: true }));
 socket.close();

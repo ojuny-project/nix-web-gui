@@ -272,7 +272,7 @@
   }
 
   function clear() {
-    terminal?.reset();
+    terminal?.clear();
     terminal?.focus();
   }
 </script>
@@ -296,6 +296,7 @@
     tabindex="0"
     onclick={selectTerminal}
     onkeydown={(event) => {
+      if (event.target !== host) return;
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         selectTerminal();
