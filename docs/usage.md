@@ -314,17 +314,31 @@ commit-and-push after save when `auto_git_sync` is enabled.
 
 ## Mounts
 
-The `mounts` page renders a detected-disk panel above the mount rows.
+The `mounts` page replaces the generic row cards with the mount table, the add
+row and the Unpartitioned drives tree, matching `nix-settings-gui`.
 
-- `Add from disk` adds the selected internal partition under `/mnt/<name>`,
-  with the UUID device, the filesystem type, the default options, and an owner
-  mapping for vfat, exfat and ntfs. A non-empty target is allowed only when the
-  signed-in account owns it.
-- `Automount all` adds one row per detected partition.
-- `Open cfdisk` runs `sudo cfdisk <device>` in the Terminal page.
-- `Apply filesystem` runs `sudo mkfs.<type> ...` in the Terminal page. The
-  Terminal page is opened with the command already started.
+- The add row lists non-mounted partitions with a valid filesystem. The mount
+  location box is blank with the `/mnt/<drive>` placeholder and fills in
+  `/mnt/<name>` when a partition is selected. `Add mount` appends the row. A
+  filesystem that needs an owner mapping, driver, subvolume, size or mode opens
+  the mount dialog instead, so a row is never written incomplete.
+- `Automount all` appends one default row per available partition that is not
+  already mounted.
+- `Add tmpfs` and `Add bind mount` open the same dialog. The dialog shows a
+  read-only device and filesystem, owner, group and everyone selects, a driver
+  for ntfs, a subvolume for btrfs, size and mode for tmpfs, and the Nofail, Read
+  only, fsck at boot and Automount on access switches.
+- The table shows the mount location, drive name, drive UUID and options, with
+  `Migrate`, `Edit` and `Remove` on each row. `Migrate` opens the Terminal page
+  with the migration script already started.
+- Unpartitioned drives lists only internal disks that are not mounted, shaped
+  like `lsblk`: a disk row first, then an indented row for each unmounted,
+  unformatted partition. `Modify` runs `sudo cfdisk <path>` for a disk and opens
+  the filesystem chooser for a partition. The chooser runs
+  `sudo mkfs.<type> ...` in the Terminal page with the command already started.
 
+The target rules match the desktop tool: paths must be absolute and outside the
+protected system directories, one mount per location, and no mounted drive.
 sudo authenticates in the terminal, so the settings process never holds root.
 
 ## Terminal
@@ -336,8 +350,8 @@ type directly in the terminal. `cd`, `export`, `sudo` and full-screen programs
 such as `cfdisk` or `htop` work for the whole session. `Clear` removes the
 previous lines and keeps the current prompt line, like the `clear` command.
 
-`Open cfdisk` and `Apply filesystem` open the terminal with the command already
-typed, then leave the shell running after it exits.
+`Modify` and `Migrate` on the Mounts page open the terminal with the command
+already typed, then leave the shell running after it exits.
 
 Use `sudo` when a command needs root. The server parent drops to the session
 account before starting the PTY; it never starts a root shell. The shell belongs

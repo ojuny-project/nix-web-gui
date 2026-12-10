@@ -505,32 +505,30 @@ pub fn handle_with_progress(
                 .map(|command| json!({ "command": command }))
                 .ok_or_else(|| (-32012, format!("unknown filesystem: {fs_type}")))
         }
-        "mounts.add" => with_settings(session, |settings| {
+        "mounts.rows" => with_settings(session, |settings| {
             let path = string_param(&params, "path");
+            nix_web_gui_engine::mounts::rows(settings, &path).map_err(|error| (-32011, error))
+        }),
+        "mounts.save" => with_settings(session, |settings| {
+            let path = string_param(&params, "path");
+            let rows = params.get("rows").cloned().unwrap_or(Value::Null);
+            nix_web_gui_engine::mounts::save(settings, &path, rows)
+                .map_err(|error| (-32011, error))
+        }),
+        "mounts.migrate" => {
             let mountpoint = string_param(&params, "mountpoint");
             let device = string_param(&params, "device");
-            let fs_type = string_param(&params, "fsType");
-            let options: Vec<String> = params
-                .get("options")
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|item| item.as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
-            nix_web_gui_engine::mounts::add(
-                settings,
-                &path,
-                &mountpoint,
-                &device,
-                &fs_type,
-                &options,
+            let options = string_list(&params, "options");
+            Ok(
+                json!({
+                    "command": nix_web_gui_engine::mounts::migrate_command(
+                        &mountpoint,
+                        &device,
+                        &options,
+                    ),
+                }),
             )
-            .map(|_| json!({ "added": true }))
-            .map_err(|error| (-32012, error))
-        }),
+        }
         "structure.add" => with_settings(session, |settings| {
             let path = string_param(&params, "path");
             let key = string_param(&params, "key");
@@ -753,6 +751,19 @@ fn string_param(params: &Value, name: &str) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string()
+}
+
+fn string_list(params: &Value, name: &str) -> Vec<String> {
+    params
+        .get(name)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn progress_note(job: &str, line: impl Into<String>) -> Value {
@@ -3018,67 +3029,149 @@ mod tests {
 
     // INVENTORY: rpc.20.5
     #[test]
-    fn mounts_add_writes_a_row_with_the_requested_fields() {
-        let (root, mut session) = mounts_root("mounts-add");
+    fn mounts_rows_returns_the_scanned_rows() {
+        let (root, mut session) = mounts_root("mounts-rows");
         let response = call(
             &mut session,
-            "mounts.add",
-            json!({
-                "path": "demo.mounts",
-                "mountpoint": "/mnt/new",
-                "device": "/dev/sdc1",
-                "fsType": "ext4",
-                "options": ["rw"],
-            }),
+            "mounts.rows",
+            json!({"path": "demo.mounts"}),
         );
         assert!(response.get("error").is_none(), "{response}");
-        let text = std::fs::read_to_string(root.join("modules/system.nix")).unwrap();
-        assert!(text.contains("/mnt/new"), "{text}");
+        let row = &response["result"]["rows"][0];
+        assert_eq!(row["mountpoint"], "/mnt/data");
+        assert_eq!(row["fsType"], "ext4");
+        assert!(row["uuid"].is_null());
+        assert!(row["requirements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|requirement| requirement == "trim"));
         let _ = std::fs::remove_dir_all(root);
     }
 
     // INVENTORY: rpc.20.6
     #[test]
-    fn mounts_add_accepts_a_vfat_row() {
-        let (root, mut session) = mounts_root("mounts-vfat");
+    fn mounts_save_rewrites_the_whole_literal() {
+        let (root, mut session) = mounts_root("mounts-save");
         let response = call(
             &mut session,
-            "mounts.add",
+            "mounts.save",
             json!({
                 "path": "demo.mounts",
-                "mountpoint": "/mnt/vfat",
-                "device": "/dev/sdc1",
-                "fsType": "vfat",
-                "options": ["utf8"],
+                "rows": [
+                    {
+                        "mountpoint": "/mnt/new",
+                        "device": "/dev/sdc1",
+                        "fsType": "ext4",
+                        "options": ["rw", "nofail"],
+                        "optionsPresent": true,
+                        "neededForBoot": false,
+                        "extras": [{ "name": "label", "value": "\"data\"" }]
+                    }
+                ],
             }),
         );
         assert!(response.get("error").is_none(), "{response}");
-        assert!(std::fs::read_to_string(root.join("modules/system.nix"))
-            .unwrap()
-            .contains("/mnt/vfat"));
+        let text = std::fs::read_to_string(root.join("modules/system.nix")).unwrap();
+        assert!(text.contains("/mnt/new"), "{text}");
+        assert!(text.contains("label = \"data\";"), "{text}");
+        assert!(!text.contains("/mnt/data"), "{text}");
         let _ = std::fs::remove_dir_all(root);
     }
 
     // INVENTORY: rpc.20.7
     #[test]
-    fn mounts_add_rejects_a_protected_mountpoint() {
+    fn mounts_save_rejects_a_protected_mountpoint() {
         let (root, mut session) = mounts_root("mounts-protected");
         let response = call(
             &mut session,
-            "mounts.add",
+            "mounts.save",
             json!({
                 "path": "demo.mounts",
-                "mountpoint": "/nix/store",
-                "device": "/dev/sdc1",
-                "fsType": "ext4",
-                "options": [],
+                "rows": [{
+                    "mountpoint": "/nix/store",
+                    "device": "/dev/sdc1",
+                    "fsType": "ext4",
+                    "options": [],
+                    "optionsPresent": true
+                }],
             }),
         );
-        assert_eq!(response["error"]["code"], -32012);
+        assert_eq!(response["error"]["code"], -32011);
         assert!(response["error"]["message"]
             .as_str()
             .unwrap()
             .contains("protected path"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: rpc.20.8
+    #[test]
+    fn mounts_save_rejects_a_duplicate_mountpoint() {
+        let (root, mut session) = mounts_root("mounts-duplicate");
+        let row = json!({
+            "mountpoint": "/mnt/same",
+            "device": "/dev/sdc1",
+            "fsType": "ext4",
+            "options": [],
+            "optionsPresent": true
+        });
+        let response = call(
+            &mut session,
+            "mounts.save",
+            json!({"path": "demo.mounts", "rows": [row, row]}),
+        );
+        assert_eq!(response["error"]["code"], -32011);
+        assert!(response["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("more than one mount"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: rpc.20.9
+    #[test]
+    fn mounts_save_adds_the_owner_mapping() {
+        let (root, mut session) = mounts_root("mounts-owner");
+        let response = call(
+            &mut session,
+            "mounts.save",
+            json!({
+                "path": "demo.mounts",
+                "rows": [{
+                    "mountpoint": "/mnt/vfat",
+                    "device": "/dev/sdc1",
+                    "fsType": "vfat",
+                    "options": ["umask=0022"],
+                    "optionsPresent": true
+                }],
+            }),
+        );
+        assert!(response.get("error").is_none(), "{response}");
+        let text = std::fs::read_to_string(root.join("modules/system.nix")).unwrap();
+        assert!(text.contains("uid="), "{text}");
+        assert!(text.contains("gid="), "{text}");
+        assert!(text.contains("umask=0022"), "{text}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: rpc.20.10
+    #[test]
+    fn mounts_migrate_returns_the_quoted_script() {
+        let (root, mut session) = mounts_root("mounts-migrate");
+        let response = call(
+            &mut session,
+            "mounts.migrate",
+            json!({
+                "mountpoint": "/mnt/data",
+                "device": "/dev/sdc1",
+                "options": ["rw"],
+            }),
+        );
+        assert!(response.get("error").is_none(), "{response}");
+        let command = response["result"]["command"].as_str().unwrap();
+        assert!(command.starts_with("sh -c "), "{command}");
+        assert!(command.contains("/mnt/data"), "{command}");
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -3316,24 +3409,36 @@ mod tests {
         let candidates = call(&mut session, "mounts.candidates", json!({}));
         assert!(candidates.get("error").is_none(), "{candidates}");
         assert!(candidates["result"]["partitions"].is_array());
+        assert!(candidates["result"]["overview"].is_array());
+        let rows = call(&mut session, "mounts.rows", json!({"path": "demo.mounts"}));
+        assert!(rows.get("error").is_none(), "{rows}");
         let mkfs = call(
             &mut session,
             "mounts.mkfs",
             json!({"fsType": "ext4", "device": "/dev/sdb1"}),
         );
         assert!(mkfs.get("error").is_none(), "{mkfs}");
-        let added = call(
+        let saved = call(
             &mut session,
-            "mounts.add",
+            "mounts.save",
             json!({
                 "path": "demo.mounts",
-                "mountpoint": "/mnt/dispatch",
-                "device": "/dev/sdc1",
-                "fsType": "ext4",
-                "options": [],
+                "rows": [{
+                    "mountpoint": "/mnt/dispatch",
+                    "device": "/dev/sdc1",
+                    "fsType": "ext4",
+                    "options": [],
+                    "optionsPresent": true
+                }],
             }),
         );
-        assert!(added.get("error").is_none(), "{added}");
+        assert!(saved.get("error").is_none(), "{saved}");
+        let migrate = call(
+            &mut session,
+            "mounts.migrate",
+            json!({"mountpoint": "/mnt/dispatch", "device": "/dev/sdc1", "options": []}),
+        );
+        assert!(migrate.get("error").is_none(), "{migrate}");
         let _ = std::fs::remove_dir_all(root);
     }
 

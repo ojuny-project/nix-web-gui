@@ -87,5 +87,11 @@
   services.palette = "tokyo-night-storm";
 
   /* @option widget = "mounts"; label = "Data disks"; */
-  fileSystems = { };
+  fileSystems = {
+    "/mnt/data" = {
+      device = "/dev/disk/by-uuid/0f0e0d0c";
+      fsType = "ext4";
+      options = [ "rw" ];
+    };
+  };
 }

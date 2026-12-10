@@ -108,6 +108,72 @@ for (const item of ['Users', 'alice', 'Add row', 'Add bind', 'Reload', 'Left wid
     throw new Error(`missing text: ${item}`);
   }
 }
+for (const item of [
+  'Internal mounts only',
+  'Add mount',
+  'Automount all',
+  'Add tmpfs',
+  'Add bind mount',
+  'Mount location',
+  'Drive name',
+  'Drive UUID',
+  'Options',
+  'Unpartitioned drives',
+  'Modify',
+]) {
+  if (!body.includes(item)) {
+    console.error(body.slice(0, 1500));
+    throw new Error(`missing mounts text: ${item}`);
+  }
+}
+const mountPlaceholder = await evaluate(`(() => {
+  const panel = document.querySelector('.mounts-panel');
+  return Boolean(panel?.querySelector('input[placeholder="/mnt/<drive>"]'));
+})()`);
+if (!mountPlaceholder) {
+  throw new Error('the mounts add row is missing the /mnt/<drive> placeholder');
+}
+const mountRowFound = await evaluate(`(() => {
+  const row = [...document.querySelectorAll('.mount-table tbody tr')]
+    .find((item) => item.textContent.includes('/mnt/data'));
+  if (!row) return false;
+  [...row.querySelectorAll('button')]
+    .find((button) => button.textContent.trim() === 'Edit')?.click();
+  return true;
+})()`);
+if (!mountRowFound) throw new Error('the fixture mount row is missing');
+await sleep(400);
+const mountDialog = await evaluate(`(() => {
+  const modal = document.querySelector('.modal[aria-label="Mount"]');
+  if (!modal) return { error: 'mount dialog missing' };
+  const fields = [...modal.querySelectorAll('.field')].map((field) => {
+    const input = field.querySelector('input, select');
+    return {
+      label: field.querySelector('span')?.textContent.trim() ?? '',
+      value: input?.value ?? '',
+      readonly: input?.readOnly ?? false,
+    };
+  });
+  return { fields };
+})()`);
+if (mountDialog.error) throw new Error(mountDialog.error);
+const deviceField = mountDialog.fields.find((field) => field.label === 'Device');
+const filesystemField = mountDialog.fields.find((field) => field.label === 'Filesystem');
+if (!deviceField?.readonly || !deviceField.value.includes('/dev/disk/by-uuid/')) {
+  throw new Error(`the dialog Device field is not the detected device: ${JSON.stringify(deviceField)}`);
+}
+if (!filesystemField?.readonly || filesystemField.value !== 'ext4') {
+  throw new Error(`the dialog Filesystem field is not read-only: ${JSON.stringify(filesystemField)}`);
+}
+if (mountDialog.fields.some((field) => field.label === 'fsType' || field.label === 'Filesystem type')) {
+  throw new Error('the mount dialog still offers a typed filesystem entry');
+}
+await evaluate(`(() => {
+  const modal = document.querySelector('.modal[aria-label="Mount"]');
+  [...modal.querySelectorAll('button')]
+    .find((button) => button.textContent.trim() === 'Cancel')?.click();
+})()`);
+await sleep(200);
 const hiddenInitially = await evaluate(
   'document.body.innerText.includes("Conditional value")',
 );

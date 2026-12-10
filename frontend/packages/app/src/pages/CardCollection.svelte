@@ -297,14 +297,15 @@
   {#if parent.widget === "mounts"}
     <MountsPanel {parent} {csrf} {onstructurechange} {onterminal} />
   {/if}
-  {#if canAdd}
+  {#if canAdd && parent.widget !== "mounts"}
     <div class="toolbar">
       <span class="spacer"></span>
       <button class="ghost" onclick={onadd}>Add row</button>
     </div>
   {/if}
 
-  {#each rows as row (row.child.path)}
+  {#if parent.widget !== "mounts"}
+    {#each rows as row (row.child.path)}
     <section class="row-card" data-path={row.child.path} style={cellStyle(row.child)}>
       <header class="row-card-head">
         {#if gridColumns}
@@ -424,4 +425,5 @@
       {/if}
     </section>
   {/each}
+  {/if}
 </div>

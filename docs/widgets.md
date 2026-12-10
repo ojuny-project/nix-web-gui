@@ -82,7 +82,7 @@ Dispatch order in `Control.svelte`:
 | `Users` | `users` | Account cards with add, remove, rename, validation, password action, and `home-manager.users` sync |
 | `Facter` | `facter` | `Select.svelte` with `auto` plus profile choices read from `profileCatalog`, falling back to the built-in catalog |
 | `Docker` | `docker` | Row cards with configurable container field names; empty container fields are hidden and add, remove, and rename work |
-| `Mounts` | `mounts` | Row cards over a mountpoint-keyed `fileSystems` set; each row edits device, filesystem, options, and neededForBoot; add, remove, and rename work; protected and duplicate mountpoints are rejected on save |
+| `Mounts` | `mounts` | `MountsPanel.svelte` and `MountDialog.svelte`: the four-column mount table with Migrate, Edit and Remove, the add row with a non-mounted partition dropdown, `/mnt/<drive>` default, Add mount and Automount all, Add tmpfs and Add bind mount, and the Unpartitioned drives tree with Modify; `mounts.save` rewrites the whole literal and rejects protected or duplicate mountpoints |
 | `SecureBoot` | `secureboot` / `secure-boot` | `SecureBootFlow.svelte` with the full staged wizard, reauthentication, and streamed rebuild output |
 | `Raw` | `raw` | `Textarea.svelte` |
 
@@ -95,18 +95,44 @@ table's `onIconPick` callback instead.
 ## Mounts panel
 
 `/home/den/repos/ojuny-future-repos/nix-web-gui/frontend/packages/app/src/pages/MountsPanel.svelte`
-renders above the row cards when the parent widget is `mounts`. It asks
-`mounts.candidates` for the internal disks, mountable partitions and unformatted
-partitions detected by the worker.
+renders in place of the generic row cards when the parent widget is `mounts`.
+`CardCollection.svelte` suppresses the generic rows, `Add row`, `Rename` and
+`Remove` for that widget, so the panel owns the whole editor.
 
-- `Add from disk` calls `mounts.add` with the mountpoint, the UUID device, the
-  filesystem type, the default options and, for vfat, exfat and ntfs, a umask
-  from the owner, group and everyone selects. The engine adds the worker's uid
-  and gid. A non-empty target is rejected unless the worker account owns it.
-- `Automount all` adds one row per candidate under `/mnt/<name>`.
-- `Open cfdisk` opens the Terminal page with `sudo cfdisk <device>`.
-- `Apply filesystem` asks `mounts.mkfs` for the command, then opens the
-  Terminal page with `sudo <command>`.
+The panel loads `mounts.rows` for the table and `mounts.candidates` for the add
+row and the Unpartitioned drives tree. It starts with the GTK hint about
+internal mounts, UUID devices, the generated hardware module and external media.
+
+- The add row lists non-mounted partitions that carry a valid filesystem. The
+  mount location box is blank with the `/mnt/<drive>` placeholder and is
+  defaulted to `/mnt/<name>` when a partition is selected. `Add mount` appends
+  the row; a filesystem with requirements opens `MountDialog.svelte` instead.
+- `Automount all` appends one default row per candidate that is not already
+  mounted and has a free `/mnt/<name>`.
+- `Add tmpfs` and `Add bind mount` open the same dialog with an empty synthetic
+  row.
+- The table has the `Mount location`, `Drive name`, `Drive UUID` and `Options`
+  columns. Each row offers `Migrate` when the target is a non-empty user-owned
+  directory, `Edit` and `Remove`.
+- `Migrate` asks `mounts.migrate` for the script and opens the Terminal page
+  with `sudo sh -c '<script>'`.
+- Unpartitioned drives lists only internal disks with no mounted partition,
+  shaped like `lsblk`: one disk row with its size, model and free space, then an
+  indented row for each unmounted, unformatted, non-ESP partition. `Modify`
+  opens `sudo cfdisk <path>` for a selected disk and the `ext4`, `btrfs`, `xfs`,
+  `f2fs`, `vfat`, `exfat` or `ntfs` chooser for a selected partition.
+- `MountDialog.svelte` follows the GTK field order: mount location, read-only
+  device or editable source path for a bind mount, read-only filesystem, owner,
+  group and everyone selects, driver for ntfs, subvolume, size and mode for
+  tmpfs, then the Nofail, Read only, fsck at boot and Automount on access
+  switches. Save reports the GTK validation messages and keeps the dialog open
+  when `mounts.save` fails.
+
+`mounts.save` rewrites the whole `fileSystems` literal through the settings
+edit engine, keeps fields the widget does not model, and rejects a relative,
+protected or duplicate mountpoint, a mounted drive, or a row with a missing
+owner mapping, driver, subvolume, size or mode. The engine adds the worker's uid
+and gid to owner-mapped rows. A local list stays on screen when a save fails.
 
 The terminal runs as the signed-in device account, so sudo prompts there and the
 settings process never gains root.
@@ -156,8 +182,9 @@ ordinary controls. For the other composite kinds:
 
 - the parent heading, then one row card per child, with the child's own widget
   kind for each field;
-- `Add row` when the parent is `users`, `keybinds`, `monitors`, `docker`, `mounts`,
-  `menu`, `horizontal-submodule`, `grid-configuration`, or a structured `list` section;
+- `Add row` when the parent is `users`, `keybinds`, `monitors`, `docker`,
+  `menu`, `horizontal-submodule`, `grid-configuration`, or a structured `list`
+  section;
 - `Rename` on a row whose parent is one of those widgets, except
   `horizontal-submodule`;
 - `Remove` on a row whose parent is one of those widgets, `submodule`, or a
@@ -174,7 +201,8 @@ row can be removed but not added or renamed from the page; a
 `horizontal-submodule` row can be added and removed but not renamed.
 
 The parent value itself is not editable in this mode, only its children. A
-composite kind with no children falls through to the raw textarea.
+composite kind with no children falls through to the raw textarea. A `mounts`
+parent renders its own table and tree instead of the generic rows and actions.
 
 Remaining differences from the desktop layouts are the menu provider assistant,
 plugin QML controls, and the bar and dock catalogs beyond the
