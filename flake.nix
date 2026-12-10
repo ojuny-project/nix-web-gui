@@ -5,7 +5,7 @@
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
     terminald-source = {
-      url = "github:ojuny-project/nix-web-gui/a9c6af01d2763c0a8f443a9b047db98e6b978a68";
+      url = "github:ojuny-project/nix-web-gui/6e26c4f87565ee21a45ee4608e942f53b2e71e62";
       flake = false;
     };
   };

@@ -59,17 +59,17 @@
     "terminald-source": {
       "flake": false,
       "locked": {
-        "lastModified": 1796742690,
-        "narHash": "sha256-2blM81p5f0Dcg4B7YYIYAli4RZncChZbkvdUSKXFeZo=",
+        "lastModified": 1796908433,
+        "narHash": "sha256-8lOYvOxZb2pI3pEjJS4KckwSptkEctd1aETmXlKxgrE=",
         "owner": "ojuny-project",
         "repo": "nix-web-gui",
-        "rev": "a9c6af01d2763c0a8f443a9b047db98e6b978a68",
+        "rev": "6e26c4f87565ee21a45ee4608e942f53b2e71e62",
         "type": "github"
       },
       "original": {
         "owner": "ojuny-project",
         "repo": "nix-web-gui",
-        "rev": "a9c6af01d2763c0a8f443a9b047db98e6b978a68",
+        "rev": "6e26c4f87565ee21a45ee4608e942f53b2e71e62",
         "type": "github"
       }
     }
