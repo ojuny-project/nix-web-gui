@@ -96,10 +96,7 @@ fn candidates_payload(
         .map(|candidate| {
             let requirements = requirement_names(&candidate.fstype);
             let mut default_row = row_json(&row_from_candidate(&candidate), &names);
-            let size_label = candidate
-                .size
-                .clone()
-                .unwrap_or_else(|| "?".to_string());
+            let size_label = detect::format_size(candidate.size);
             let mountpoint = format!("/mnt/{}", candidate.name);
             let name = candidate.name.clone();
             default_row["name"] = json!(name.clone());
