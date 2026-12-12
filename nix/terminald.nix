@@ -42,7 +42,7 @@ rustPlatform.buildRustPackage {
   cargoLock = {
     lockFile = ../Cargo.lock;
     outputHashes = {
-      "nix-settings-gui-0.1.0" = "sha256-sx/9TIqdp4U/9ioECBB/mK3nWoVOlr0JZ8zfsuXqpC8=";
+      "nix-settings-gui-0.1.0" = "sha256-UbhpmfFukrZYkhijqJR0xfawdMioJb6i063VlWHiftE=";
     };
   };
   cargoBuildFlags = [
