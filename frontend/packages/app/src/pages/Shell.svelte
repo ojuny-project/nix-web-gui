@@ -148,6 +148,11 @@
   let optionLabel = "";
   let optionValue = "";
   let optionBusy = false;
+  let passwordTarget: ScanRecord | null = null;
+  let passwordValue = "";
+  let passwordConfirmation = "";
+  let passwordError = "";
+  let passwordBusy = false;
   let structureTarget: ScanRecord | null = null;
   let structureKey = "";
   let structureMode: { width: number; height: number; refresh: number } | null =
@@ -957,6 +962,7 @@
   function closeDialogs() {
     showAddFile = false;
     showAddOption = false;
+    closePassword();
     structureTarget = null;
     insert = null;
     nixpkgsDialog = false;
@@ -2285,26 +2291,46 @@
     return btoa(binary);
   }
 
-  async function setPassword(record: ScanRecord) {
-    const password = prompt("New password");
-    if (!password) return;
-    const confirmation = prompt("Confirm password");
-    if (confirmation !== password) {
-      error = "Passwords do not match";
+  function setPassword(record: ScanRecord) {
+    passwordTarget = record;
+    passwordValue = "";
+    passwordConfirmation = "";
+    passwordError = "";
+    error = "";
+  }
+
+  function closePassword() {
+    passwordTarget = null;
+    passwordValue = "";
+    passwordConfirmation = "";
+    passwordError = "";
+  }
+
+  async function submitPassword(event: SubmitEvent) {
+    event.preventDefault();
+    const record = passwordTarget;
+    if (!record) return;
+    if (!passwordValue) {
+      passwordError = "A password is required.";
       return;
     }
-    error = "";
+    if (passwordValue !== passwordConfirmation) {
+      passwordError = "Passwords do not match";
+      return;
+    }
+    passwordBusy = true;
+    passwordError = "";
     try {
       const result = await rpc<{ hash: string }>(
         "users.hashPassword",
-        { password },
+        { password: passwordValue },
         user.csrf,
       );
       await rpc(
         "control.setTyped",
         {
           path: record.path,
-          widget: record.widget ?? "text",
+          widget: "text",
           value: result.hash,
         },
         user.csrf,
@@ -2312,9 +2338,12 @@
       values = { ...values, [record.path]: result.hash };
       dirty = new Set(dirty).add(record.path);
       status = "Password hash staged";
+      closePassword();
     } catch (cause) {
-      error =
+      passwordError =
         cause instanceof Error ? cause.message : "Cannot generate password hash";
+    } finally {
+      passwordBusy = false;
     }
   }
 
@@ -3326,6 +3355,44 @@
               </button>
               <button type="submit" disabled={optionBusy}>
                 {optionBusy ? "Adding..." : "Add option"}
+              </button>
+            </div>
+          </form>
+        </Panel>
+      {/if}
+
+      {#if passwordTarget}
+        <Panel
+          title="Set password"
+          description="The password is hashed locally and staged; nothing is written until Save."
+        >
+          <form class="input-form" onsubmit={submitPassword}>
+            <label>
+              <span>New password</span>
+              <input
+                type="password"
+                bind:value={passwordValue}
+                autocomplete="new-password"
+              />
+            </label>
+            <label>
+              <span>Confirm password</span>
+              <input
+                type="password"
+                bind:value={passwordConfirmation}
+                autocomplete="new-password"
+              />
+            </label>
+            {#if passwordError}
+              <p class="error" role="alert">{passwordError}</p>
+            {/if}
+            <div class="toolbar">
+              <span class="spacer"></span>
+              <button type="button" class="ghost" onclick={closePassword}>
+                Cancel
+              </button>
+              <button type="submit" disabled={passwordBusy}>
+                {passwordBusy ? "Setting..." : "Set password"}
               </button>
             </div>
           </form>

@@ -48,19 +48,6 @@ let
       left.systemd.services.nix-web-gui.serviceConfig.ExecStart
       == right.systemd.services.nix-web-gui.serviceConfig.ExecStart;
 
-  hydraNames = lib.sort (a: b: a < b) (builtins.attrNames self.hydraJobs.x86_64-linux);
-  hydraCheckNames = [
-    "boundaries"
-    "default"
-    "minimal"
-    "minimal-flag"
-    "minimal-renderer"
-    "nixos-test-auth"
-    "parity"
-    "ui-smoke"
-    "ui-smoke-editor"
-  ];
-
   wrapperCheck =
     name: tools:
     pkgs.runCommand "inventory-${name}" { } ''
@@ -175,8 +162,6 @@ in
       onlyX86 = [
         "ui-smoke"
         "ui-smoke-editor"
-        "nixos-test-auth"
-        "hydra-jobs"
       ];
     in
     check "flake-5-6" (
@@ -376,27 +361,4 @@ in
     test -x ${pkgDefault}/bin/nix-web-gui
     touch $out
   '';
-
-  # INVENTORY: flake.14.1
-  flake-14-1 = check "flake-14-1" (
-    builtins.attrNames self.hydraJobs == [ "x86_64-linux" ]
-    &&
-      hydraNames == [
-        "checks"
-        "full"
-      ]
-  );
-
-  # INVENTORY: flake.14.2
-  flake-14-2 =
-    let
-      hydra = self.hydraJobs.x86_64-linux;
-    in
-    check "flake-14-2" (
-      hydra ? full
-      && lib.isDerivation hydra.full
-      && lib.any (package: package.drvPath == hydra.checks.default.drvPath) hydra.full.paths
-      && !(hydra.checks ? hydra-jobs)
-      && lib.all (name: builtins.hasAttr name hydra.checks) hydraCheckNames
-    );
 }

@@ -389,10 +389,13 @@ changed file, so the next commit includes them.
 ## Password action
 
 Any record whose path ends in `.hashedPassword` gets a `Set password` button.
-The shell prompts for the password twice, calls `users.hashPassword`, and stages
-the returned hash into the field through `control.setTyped`. The hash is
-produced by `mkpasswd -m yescrypt -s`, with `openssl passwd -6 -stdin` as a
-fallback, and the password is passed on stdin.
+The button opens a panel with `New password` and `Confirm password` fields, both
+masked, and rejects an empty or mismatched pair. A match calls
+`users.hashPassword` and stages the returned hash through `control.setTyped`
+with the `text` widget, so the hash is written as a quoted Nix string even when
+the record started as `hashedPassword = null`. The hash is produced by
+`mkpasswd -m yescrypt -s`, with `openssl passwd -6 -stdin` as a fallback, and the
+password is passed on stdin.
 
 New users created from the structure editor start with
 `hashedPassword = null`, so the password action can fill it. Save then requires

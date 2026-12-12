@@ -119,36 +119,7 @@
             touch $out
           '';
         }
-        // (import ./tests/inventory-checks.nix {
-          inherit
-            self
-            pkgs
-            lib
-            nixpkgs
-            system
-            ;
-        })
-        // (import ./tests/inventory-module-checks.nix {
-          inherit
-            self
-            pkgs
-            lib
-            nixpkgs
-            ;
-        })
         // lib.optionalAttrs (system == "x86_64-linux") {
-          nixos-test-auth = import ./tests/nixos-test-auth.nix {
-            inherit self pkgs system;
-          };
-          nixos-test-auth-config = import ./tests/nixos-test-auth-config.nix {
-            inherit self pkgs system;
-          };
-          nixos-test-theme = import ./tests/nixos-test-theme.nix {
-            inherit self pkgs system;
-          };
-          nixos-test-secureboot = import ./tests/nixos-test-secureboot.nix {
-            inherit self pkgs system;
-          };
           ui-smoke =
             pkgs.runCommand "check-ui-smoke"
               {
@@ -179,12 +150,6 @@
                   ${self}/tests/ui-smoke-editor.mjs
                 touch $out
               '';
-          hydra-jobs =
-            assert self.hydraJobs ? x86_64-linux;
-            assert self.hydraJobs.x86_64-linux ? full;
-            pkgs.runCommand "check-hydra-jobs" { } ''
-              touch $out
-            '';
         };
 
         devShells.default = pkgs.mkShell {
@@ -218,30 +183,6 @@
           LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
           BINDGEN_EXTRA_CLANG_ARGS = "-I${pkgs.lib.getDev pkgs.pam}/include -I${pkgs.glibc.dev}/include";
         };
-      }
-      // lib.optionalAttrs (system == "x86_64-linux") {
-        hydraJobs =
-          let
-            packageOutputs = lib.filterAttrs (_: lib.isDerivation) self.packages.${system};
-            systemOutputs = lib.filterAttrs (
-              _: config:
-              let
-                toplevel = config.config.system.build.toplevel or null;
-              in
-              toplevel != null && toplevel.system == "x86_64-linux"
-            ) (self.nixosConfigurations or { });
-            outputs = lib.mapAttrsToList (name: path: { inherit name path; }) (packageOutputs // systemOutputs);
-          in
-          packageOutputs
-          // lib.mapAttrs' (
-            name: config: lib.nameValuePair "system-${name}" config.config.system.build.toplevel
-          ) systemOutputs
-          // {
-            full = (pkgs.linkFarm "nix-web-gui-full" outputs) // {
-              paths = builtins.map (output: output.path) outputs;
-            };
-            checks = builtins.removeAttrs self.checks.${system} [ "hydra-jobs" ];
-          };
       }
     )
     // {

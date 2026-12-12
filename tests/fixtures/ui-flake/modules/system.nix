@@ -12,6 +12,10 @@
       extraGroups = [ "wheel" ];
       hashedPassword = "$y$fixture";
     };
+    dave = {
+      isNormalUser = true;
+      hashedPassword = null;
+    };
   };
 
   home-manager.users = {

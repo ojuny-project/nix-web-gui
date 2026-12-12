@@ -303,6 +303,57 @@ await sleep(600);
 const gridAfter = await evaluate('Number(document.querySelector(\'input[id$="-col"]\')?.value ?? 0)');
 if (!(gridAfter > gridBefore)) throw new Error(`grid drag did not update col: ${gridBefore} -> ${gridAfter}`);
 
+await evaluate(`(() => {
+  const card = [...document.querySelectorAll('.row-card')]
+    .find((item) => item.querySelector('strong')?.textContent.trim() === 'dave');
+  if (!card) throw new Error('the dave card is missing');
+  [...card.querySelectorAll('button')]
+    .find((button) => button.textContent.trim() === 'Set password')?.click();
+})()`);
+await sleep(400);
+const passwordPanel = await evaluate(`(() => {
+  const panel = [...document.querySelectorAll('.panel')]
+    .find((item) => item.querySelector('h2')?.textContent.trim() === 'Set password');
+  if (!panel) return { error: 'password panel missing' };
+  const inputs = [...panel.querySelectorAll('input')];
+  return {
+    types: inputs.map((input) => input.type),
+    labels: [...panel.querySelectorAll('label span')].map((item) => item.textContent.trim()),
+  };
+})()`);
+if (passwordPanel.error) throw new Error(passwordPanel.error);
+if (
+  passwordPanel.types.length !== 2 ||
+  passwordPanel.types.some((type) => type !== 'password')
+) {
+  throw new Error(`password inputs are not masked: ${JSON.stringify(passwordPanel)}`);
+}
+await evaluate(`(() => {
+  const panel = [...document.querySelectorAll('.panel')]
+    .find((item) => item.querySelector('h2')?.textContent.trim() === 'Set password');
+  const inputs = [...panel.querySelectorAll('input[type="password"]')];
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  setter.call(inputs[0], 'nix-web-gui-check');
+  inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
+  setter.call(inputs[1], 'nix-web-gui-check');
+  inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
+  panel.querySelector('button[type=submit]').click();
+})()`);
+await sleep(3000);
+const passwordStatus = await evaluate('document.querySelector(".bottombar .left")?.textContent ?? ""');
+if (!passwordStatus.includes('Password hash staged')) {
+  throw new Error(`password hash was not staged: ${passwordStatus}`);
+}
+await clickText('Diff');
+await sleep(600);
+const passwordDiff = await evaluate('document.querySelector("pre.diff")?.textContent ?? ""');
+const addedHashLine = passwordDiff
+  .split('\n')
+  .find((line) => line.startsWith('+ ') && /^\+ "\$/.test(line));
+if (!addedHashLine) {
+  throw new Error(`the staged password hash is not a quoted string: ${passwordDiff.slice(0, 500)}`);
+}
+
 async function clickText(text) {
   await evaluate(`(() => {
     const button = [...document.querySelectorAll('button')]
@@ -350,6 +401,21 @@ if (!savedStatus.includes('Saved')) throw new Error(`save did not finish: ${save
 if (fixture) {
   const saved = readFileSync(`${fixture}/modules/system.nix`, 'utf8');
   if (!saved.includes('nixos-check')) throw new Error('save did not write the hostname');
+  const hashLines = saved
+    .split('\n')
+    .filter((line) => line.trim().startsWith('hashedPassword'));
+  if (hashLines.length < 2) {
+    throw new Error(`expected a password hash for alice and dave: ${saved}`);
+  }
+  if (hashLines.some((line) => !/hashedPassword = "\$/.test(line))) {
+    throw new Error(`a saved password hash is not quoted: ${hashLines.join(' | ')}`);
+  }
+  if (saved.includes('hashedPassword = null')) {
+    throw new Error('the null password field was not replaced');
+  }
+  if (hashLines.every((line) => line.includes('$y$fixture'))) {
+    throw new Error('the saved password hash was not regenerated');
+  }
   if (!existsSync(`${fixture}/applied.txt`)) throw new Error('the apply command did not run');
 }
 
