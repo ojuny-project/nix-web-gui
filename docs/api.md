@@ -185,6 +185,14 @@ account's worker and reads that account's file instead.
 | `secureboot.setup` | implemented |
 | `secureboot.rebuild` | implemented |
 | `secureboot.reboot` | implemented |
+| `servermodules.list` | implemented; returns the catalogue with installed pages |
+| `servermodules.show` | implemented; returns the module record and page source |
+| `servermodules.render` | implemented; returns the rendered page content |
+| `servermodules.install` | implemented; runs in the session worker |
+| `servermodules.ensure` | implemented; runs in the session worker |
+| `servermodules.reinstall` | implemented; runs in the session worker |
+| `servermodules.remove` | implemented; runs in the session worker |
+| `servermodules.check` | implemented; returns the CLI report list |
 | `users.hashPassword` | implemented |
 | `preview.list` | implemented |
 | `preview.read` | implemented |
@@ -1427,6 +1435,118 @@ Response:
 }
 ```
 
+## Server modules
+
+The `server-modules` widget calls the `server-modules` CLI through these
+methods. They require an open settings session and run in the signed-in
+account's worker, never in the root parent. The worker passes an argument
+vector to the CLI and never a shell string.
+
+Every method accepts optional `manifestPath` and `command` parameters. The
+defaults are `/etc/ojuny/server-modules/inputs.json` and `server-modules`. The
+web widget uses the defaults; the engine and browser tests pass the fixture
+manifest and fixture command.
+
+### `servermodules.list`
+
+Runs `server-modules list --json`. The result is the CLI list object plus
+`available`, `command`, `manifestPath` and `installedPages`. `installedPages` is
+read from `modules/server/` in the open flake. It carries `file`, `path`, `name`,
+`repo`, `input`, `id`, `rev`, `backendVersion`, `enableState`, `enabled`,
+`requireForce` and `module`.
+
+When the CLI is missing, the method still succeeds with `available: false`, an
+`error` object with `kind: "missingCli"`, and the installed pages. The widget
+keeps the configuration and installed pages visible and disables every action.
+
+Request:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 40,
+  "method": "servermodules.list",
+  "params": {
+    "manifestPath": "/etc/ojuny/server-modules/inputs.json",
+    "command": "server-modules"
+  }
+}
+```
+
+Response (abridged):
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 40,
+  "result": {
+    "schemaVersion": 1,
+    "duplicatePolicy": "priority",
+    "repositories": [],
+    "modules": [],
+    "available": true,
+    "command": "server-modules",
+    "manifestPath": "/etc/ojuny/server-modules/inputs.json",
+    "installedPages": []
+  }
+}
+```
+
+### `servermodules.show`
+
+Runs `server-modules show <repo>:<id> --json`. The result is the CLI module
+record plus `repository`, `source` for a service or reusable module, and
+`memberSources` for a meta-module. `source` is the page template, not the
+rendered page.
+
+### `servermodules.render`
+
+Runs `server-modules render <repo>:<id> [--instance <name>] --json`. The result
+is `{ "content": "..." }` for a service or reusable module, or
+`{ "module": "...", "pages": [{ "member": "...", "content": "..." }] }` for a
+meta-module. A reusable module requires `instance`.
+
+### `servermodules.install`
+
+Runs `server-modules install <repo>:<id> [--instance <name>] [--reinstall]
+--yes`. `reinstall` is an optional boolean. The result is
+`{ "output": "<CLI stdout>" }`. The session is reloaded after a successful
+write so the installed page appears.
+
+### `servermodules.ensure`
+
+Runs `server-modules ensure <repo>:<id> --yes` and reloads the session. It is
+the meta-module action.
+
+### `servermodules.reinstall`
+
+Runs `server-modules reinstall <repo>:<id> [--instance <name>] --yes` and
+reloads the session. It is refused by the CLI for a meta-module.
+
+### `servermodules.remove`
+
+Runs `server-modules remove <repo>:<id> [--instance <name>] [--force] --yes`
+and reloads the session. `force` is an optional boolean. The widget does not
+send `force` while the installed page has a single enable assignment. It refuses
+the action in the browser while that assignment is `true`, and uses the
+confirmed `--force` path when the page has no single enable assignment.
+
+### `servermodules.check`
+
+Runs `server-modules check --json`. The result is the CLI object
+`{ "reports": [...], "errors": <n> }` plus `available`, `command`,
+`manifestPath` and `exitCode`. The CLI exits non-zero when a report is an error;
+the method still returns the report object. A missing CLI returns the same
+warning shape as `servermodules.list`.
+
+### Server modules errors
+
+| Code | Meaning |
+|---|---|
+| `-32020` | the `server-modules` CLI is not on `PATH` |
+| `-32021` | the CLI exited non-zero; the message is the CLI message unchanged |
+| `-32022` | the CLI returned malformed JSON; the message names the parse failure and the first output line |
+
 ## Error shapes
 
 HTTP errors from `/home/den/repos/ojuny-future-repos/nix-web-gui/server/src/http.rs`
@@ -1464,6 +1584,9 @@ A JSON-RPC error keeps the request `id`:
 | `-32011` | unknown option path, unknown page, media failure, or serialization failed |
 | `-32012` | edit, git, apply, rebuild, config, structure, or Secure Boot action failed |
 | `-32013` | rescan failed after `session.reload`, `session.discard`, or a flake input change |
+| `-32020` | the `server-modules` CLI is missing from `PATH` |
+| `-32021` | the `server-modules` CLI exited non-zero |
+| `-32022` | the `server-modules` CLI returned malformed JSON |
 | `-32601` | unknown method |
 | `-32700` | parse error |
 

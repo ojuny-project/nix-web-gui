@@ -1,0 +1,21 @@
+{
+  "repo": "ojuny-server-modules",
+  "id": "nextcloud",
+  "resolvedId": "nextcloud",
+  "name": "Nextcloud",
+  "description": "Cloud storage, calendar and contacts service.",
+  "version": 2,
+  "backendVersion": 2,
+  "kind": "service",
+  "reusable": false,
+  "optionPath": "nextcloud",
+  "page": "pages/nextcloud.nix",
+  "input": "ojuny-server-modules",
+  "rev": "abcdef1234567890abcdef1234567890abcdef12",
+  "dependencies": ["databases"],
+  "requiresRepositories": ["ojuny-server-modules"],
+  "installed": true,
+  "installedVersion": 1,
+  "available": true,
+  "reason": null
+}

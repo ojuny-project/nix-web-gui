@@ -36,6 +36,7 @@ export type WidgetKind =
   | "docker"
   | "mounts"
   | "secureboot"
+  | "server-modules"
   | "raw";
 
 export type ControlDescriptor = {
@@ -60,6 +61,8 @@ export type ControlDescriptor = {
   children?: ControlDescriptor[] | null;
   depth?: number | null;
   table?: TableDescriptor | null;
+  manifestPath?: string | null;
+  command?: string | null;
   origin?: string | null;
   visibleWhen?: {
     path: string;

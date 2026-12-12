@@ -1,0 +1,21 @@
+{
+  "repo": "ojuny-server-modules",
+  "id": "miniflux",
+  "resolvedId": "miniflux",
+  "name": "Miniflux",
+  "description": "Minimal feed reader service.",
+  "version": 1,
+  "backendVersion": 2,
+  "kind": "service",
+  "reusable": false,
+  "optionPath": "miniflux",
+  "page": "pages/miniflux.nix",
+  "input": "ojuny-server-modules",
+  "rev": "abcdef1234567890abcdef1234567890abcdef12",
+  "dependencies": [],
+  "requiresRepositories": ["ojuny-server-modules"],
+  "installed": true,
+  "installedVersion": 2,
+  "available": true,
+  "reason": null
+}

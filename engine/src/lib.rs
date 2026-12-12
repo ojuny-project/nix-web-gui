@@ -20,6 +20,7 @@ pub mod plugins;
 pub mod preview;
 pub mod render;
 pub mod secureboot;
+pub mod server_modules;
 pub mod session;
 pub mod structure;
 pub mod theme;

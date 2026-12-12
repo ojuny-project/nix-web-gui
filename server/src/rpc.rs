@@ -11,6 +11,7 @@ use nix_web_gui_engine::plugins;
 use nix_web_gui_engine::preview;
 use nix_web_gui_engine::render;
 use nix_web_gui_engine::secureboot;
+use nix_web_gui_engine::server_modules;
 use nix_web_gui_engine::session::SettingsSession;
 use nix_web_gui_engine::users;
 use serde_json::{json, Value};
@@ -240,6 +241,73 @@ pub fn handle_with_progress(
             secureboot::apply_config(settings, &file, &origin)
                 .map(|written| json!({ "written": written }))
                 .map_err(|error| (-32012, error))
+        }),
+        "servermodules.list" => with_settings(session, |settings| {
+            let options = server_modules_options(&params);
+            let repo = params.get("repo").and_then(Value::as_str);
+            server_modules::list(&settings.root, &options, repo).map_err(|failure| failure.rpc())
+        }),
+        "servermodules.show" => with_settings(session, |settings| {
+            let options = server_modules_options(&params);
+            let reference = string_param(&params, "ref");
+            server_modules::show(&settings.root, &options, &reference)
+                .map_err(|failure| failure.rpc())
+        }),
+        "servermodules.render" => with_settings(session, |settings| {
+            let options = server_modules_options(&params);
+            let reference = string_param(&params, "ref");
+            let instance = params.get("instance").and_then(Value::as_str);
+            server_modules::render(&settings.root, &options, &reference, instance)
+                .map_err(|failure| failure.rpc())
+        }),
+        "servermodules.install" => with_settings(session, |settings| {
+            let options = server_modules_options(&params);
+            let reference = string_param(&params, "ref");
+            let instance = params.get("instance").and_then(Value::as_str);
+            let reinstall = params
+                .get("reinstall")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let value =
+                server_modules::install(&settings.root, &options, &reference, instance, reinstall)
+                    .map_err(|failure| failure.rpc())?;
+            settings.reload().map_err(|error| (-32013, error))?;
+            Ok(value)
+        }),
+        "servermodules.ensure" => with_settings(session, |settings| {
+            let options = server_modules_options(&params);
+            let reference = string_param(&params, "ref");
+            let value = server_modules::ensure(&settings.root, &options, &reference)
+                .map_err(|failure| failure.rpc())?;
+            settings.reload().map_err(|error| (-32013, error))?;
+            Ok(value)
+        }),
+        "servermodules.reinstall" => with_settings(session, |settings| {
+            let options = server_modules_options(&params);
+            let reference = string_param(&params, "ref");
+            let instance = params.get("instance").and_then(Value::as_str);
+            let value = server_modules::reinstall(&settings.root, &options, &reference, instance)
+                .map_err(|failure| failure.rpc())?;
+            settings.reload().map_err(|error| (-32013, error))?;
+            Ok(value)
+        }),
+        "servermodules.remove" => with_settings(session, |settings| {
+            let options = server_modules_options(&params);
+            let reference = string_param(&params, "ref");
+            let instance = params.get("instance").and_then(Value::as_str);
+            let force = params
+                .get("force")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let value =
+                server_modules::remove(&settings.root, &options, &reference, instance, force)
+                    .map_err(|failure| failure.rpc())?;
+            settings.reload().map_err(|error| (-32013, error))?;
+            Ok(value)
+        }),
+        "servermodules.check" => with_settings(session, |settings| {
+            let options = server_modules_options(&params);
+            server_modules::check(&settings.root, &options).map_err(|failure| failure.rpc())
         }),
         "preview.list" => with_settings(session, |settings| {
             let path = string_param(&params, "path");
@@ -745,6 +813,13 @@ fn visible_record_count(settings: &SettingsSession) -> usize {
         .sum()
 }
 
+fn server_modules_options(params: &Value) -> server_modules::Options {
+    server_modules::Options::new(
+        params.get("command").and_then(Value::as_str),
+        params.get("manifestPath").and_then(Value::as_str),
+    )
+}
+
 fn string_param(params: &Value, name: &str) -> String {
     params
         .get(name)
@@ -1164,6 +1239,147 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("outside the configuration root"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    fn server_modules_fixture() -> (String, String) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/server-modules");
+        (
+            root.join("inputs.json").display().to_string(),
+            root.join("bin/server-modules").display().to_string(),
+        )
+    }
+
+    fn server_modules_params() -> Value {
+        let (manifest_path, command) = server_modules_fixture();
+        json!({ "manifestPath": manifest_path, "command": command })
+    }
+
+    fn server_modules_root(label: &str) -> (PathBuf, Option<SettingsSession>) {
+        session_with(
+            label,
+            &[
+                ("flake.nix", "{ outputs = { self }: { }; }\n"),
+                (
+                    "modules/server/server-nextcloud.nix",
+                    "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=nextcloud rev=abcdef12 backendVersion=1\n\n{ inputs, ... }: {\n  ojuny.nextcloud.enable = true;\n}\n",
+                ),
+                (
+                    "modules/server/server-miniflux.nix",
+                    "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=miniflux rev=abcdef12 backendVersion=2\n\n{ inputs, ... }: {\n  ojuny.miniflux.enable = false;\n}\n",
+                ),
+            ],
+        )
+    }
+
+    // INVENTORY: rpc.servermodules.1
+    #[test]
+    fn servermodules_methods_return_the_cli_json() {
+        let (root, mut session) = server_modules_root("server-modules-methods");
+        let mut params = server_modules_params();
+
+        let list = call(&mut session, "servermodules.list", params.clone());
+        assert!(list.get("error").is_none(), "{list}");
+        assert_eq!(list["result"]["available"], true);
+        assert!(list["result"]["modules"].as_array().unwrap().len() >= 6);
+        assert_eq!(
+            list["result"]["installedPages"].as_array().unwrap().len(),
+            2
+        );
+
+        params["ref"] = json!("ojuny-server-modules:nextcloud");
+        let show = call(&mut session, "servermodules.show", params.clone());
+        assert!(show.get("error").is_none(), "{show}");
+        assert!(show["result"]["source"]
+            .as_str()
+            .unwrap()
+            .contains("@server-module"));
+
+        let render = call(&mut session, "servermodules.render", params.clone());
+        assert!(render.get("error").is_none(), "{render}");
+        assert!(render["result"]["content"]
+            .as_str()
+            .unwrap()
+            .contains("server-nextcloud"));
+
+        params["ref"] = json!("ojuny-server-modules:media");
+        let meta = call(&mut session, "servermodules.show", params.clone());
+        assert_eq!(meta["result"]["memberSources"].as_array().unwrap().len(), 2);
+        let rendered = call(&mut session, "servermodules.render", params.clone());
+        assert_eq!(rendered["result"]["pages"].as_array().unwrap().len(), 2);
+
+        let check = call(&mut session, "servermodules.check", server_modules_params());
+        assert!(check.get("error").is_none(), "{check}");
+        assert_eq!(check["result"]["exitCode"], 1);
+        assert_eq!(check["result"]["reports"].as_array().unwrap().len(), 2);
+
+        let mut action = server_modules_params();
+        action["ref"] = json!("ojuny-server-modules:nginx");
+        action["instance"] = json!("docs");
+        let install = call(&mut session, "servermodules.install", action);
+        assert!(install.get("error").is_none(), "{install}");
+        assert!(install["result"]["output"]
+            .as_str()
+            .unwrap()
+            .contains("server-nginx_docs.nix"));
+
+        let mut action = server_modules_params();
+        action["ref"] = json!("ojuny-server-modules:media");
+        let ensure = call(&mut session, "servermodules.ensure", action);
+        assert!(ensure.get("error").is_none(), "{ensure}");
+
+        let mut action = server_modules_params();
+        action["ref"] = json!("ojuny-server-modules:miniflux");
+        let reinstall = call(&mut session, "servermodules.reinstall", action);
+        assert!(reinstall.get("error").is_none(), "{reinstall}");
+
+        let mut action = server_modules_params();
+        action["ref"] = json!("ojuny-server-modules:miniflux");
+        action["force"] = json!(true);
+        let remove = call(&mut session, "servermodules.remove", action);
+        assert!(remove.get("error").is_none(), "{remove}");
+        assert!(remove["result"]["output"]
+            .as_str()
+            .unwrap()
+            .contains("removed modules/server/server-miniflux.nix"));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: rpc.servermodules.2
+    #[test]
+    fn servermodules_list_reports_a_missing_cli_as_a_warning_state() {
+        let (root, mut session) = server_modules_root("server-modules-missing");
+        let response = call(
+            &mut session,
+            "servermodules.list",
+            json!({
+                "manifestPath": server_modules_fixture().0,
+                "command": "nix-web-gui-definitely-missing-server-modules",
+            }),
+        );
+        assert!(response.get("error").is_none(), "{response}");
+        assert_eq!(response["result"]["available"], false);
+        assert_eq!(response["result"]["error"]["kind"], "missingCli");
+        assert_eq!(
+            response["result"]["installedPages"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // INVENTORY: rpc.servermodules.3
+    #[test]
+    fn servermodules_keeps_the_cli_error_message_unchanged() {
+        let (root, mut session) = server_modules_root("server-modules-error");
+        let mut params = server_modules_params();
+        params["ref"] = json!("ojuny-server-modules:failing");
+        let response = call(&mut session, "servermodules.install", params);
+        assert_eq!(response["error"]["code"], -32021);
+        assert_eq!(response["error"]["message"], "module is broken");
         let _ = std::fs::remove_dir_all(root);
     }
 

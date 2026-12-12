@@ -1,0 +1,21 @@
+{
+  "repo": "ojuny-server-modules",
+  "id": "nginx",
+  "resolvedId": "nginx",
+  "name": "Nginx",
+  "description": "Reusable reverse proxy instance.",
+  "version": 1,
+  "backendVersion": 1,
+  "kind": "reusable",
+  "reusable": true,
+  "optionPath": "nginx",
+  "page": "pages/nginx.nix",
+  "input": "ojuny-server-modules",
+  "rev": "abcdef1234567890abcdef1234567890abcdef12",
+  "dependencies": [],
+  "requiresRepositories": ["ojuny-server-modules"],
+  "installed": false,
+  "installedVersion": null,
+  "available": true,
+  "reason": null
+}

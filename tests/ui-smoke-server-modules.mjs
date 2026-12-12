@@ -1,0 +1,261 @@
+// Browser smoke test for the server-modules panel.
+const base = process.env.NWG_BASE ?? 'http://127.0.0.1:8899';
+const cdp = process.env.NWG_CDP ?? 'http://127.0.0.1:9223';
+const username = process.env.NWG_USER ?? 'den';
+const password = process.env.NWG_PASSWORD ?? 'secret';
+
+const loginResponse = await fetch(`${base}/api/login`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ username, password }),
+});
+if (!loginResponse.ok) throw new Error(`login failed: ${loginResponse.status}`);
+const cookie = loginResponse.headers.get('set-cookie').split(';')[0];
+const session = cookie.split('=').slice(1).join('=');
+
+const target = await fetch(`${cdp}/json/new?about:blank`, { method: 'PUT' }).then((response) => response.json());
+const socket = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve) => { socket.onopen = resolve; });
+
+let nextId = 0;
+const pending = new Map();
+const errors = [];
+let dialogPrompt = null;
+socket.onmessage = (event) => {
+  const message = JSON.parse(event.data);
+  if (message.id && pending.has(message.id)) {
+    pending.get(message.id)(message);
+    pending.delete(message.id);
+    return;
+  }
+  if (message.method === 'Page.javascriptDialogOpening') {
+    const params = { accept: true };
+    if (dialogPrompt != null) params.promptText = dialogPrompt;
+    send('Page.handleJavaScriptDialog', params);
+    dialogPrompt = null;
+  }
+  if (message.method === 'Runtime.exceptionThrown') {
+    errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text ?? 'exception');
+  }
+  if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+    errors.push(message.params.args.map((arg) => arg.value ?? arg.description).join(' '));
+  }
+};
+function send(method, params = {}) {
+  return new Promise((resolve) => {
+    const id = ++nextId;
+    pending.set(id, resolve);
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function evaluate(expression) {
+  const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (result.result?.exceptionDetails) {
+    const detail = result.result.exceptionDetails.exception?.description ?? result.result.exceptionDetails.text;
+    throw new Error(detail);
+  }
+  return result.result?.result?.value;
+}
+async function click(selector, text) {
+  const clicked = await evaluate(`(() => {
+    const items = [...document.querySelectorAll(${JSON.stringify(selector)})];
+    const item = ${text ? `items.find((candidate) => candidate.textContent.trim().includes(${JSON.stringify(text)}))` : 'items[0]'};
+    if (!item) return false;
+    item.click();
+    return true;
+  })()`);
+  if (!clicked) throw new Error(`cannot click ${selector}${text ? ` with ${text}` : ''}`);
+}
+async function setValue(selector, value) {
+  const changed = await evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(selector)});
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  if (!changed) throw new Error(`cannot set ${selector}`);
+}
+
+await send('Runtime.enable');
+await send('Page.enable');
+await send('Network.enable');
+await send('Network.setCacheDisabled', { cacheDisabled: true });
+const origin = new URL(base).origin;
+await send('Network.setCookie', {
+  name: 'nix_web_gui_session',
+  value: session,
+  url: `${origin}/`,
+  path: '/',
+  httpOnly: true,
+  sameSite: 'Strict',
+});
+await send('Page.navigate', { url: `${origin}/` });
+await sleep(6000);
+
+const body = await evaluate('document.body.innerText');
+for (const text of ['Server modules', 'Configuration', 'Available modules', 'Preview', 'Installed pages']) {
+  if (!body.includes(text)) {
+    console.error(body.slice(0, 2000));
+    throw new Error(`missing panel region: ${text}`);
+  }
+}
+
+const canonicalChecked = await evaluate(`(() => {
+  const row = document.querySelector('[data-repository="ojuny-server-modules"]');
+  return Boolean(row?.querySelector('input[type="checkbox"]')?.checked);
+})()`);
+if (!canonicalChecked) throw new Error('the canonical repository is not enabled');
+
+const lockedWarning = await evaluate(`(() => {
+  const row = document.querySelector('[data-repository="acme-modules"]');
+  return row?.textContent.includes('declared URL differs') ?? false;
+})()`);
+if (!lockedWarning) {
+  console.error(
+    await evaluate('[...document.querySelectorAll("[data-repository]")].map((row) => row.textContent)'),
+  );
+  throw new Error('the declared and locked URL warning is missing');
+}
+
+await setValue('[data-region="catalogue"] input[type="search"]', 'nginx');
+await sleep(300);
+let moduleCount = await evaluate('document.querySelectorAll("[data-module]").length');
+if (moduleCount !== 1) throw new Error(`the catalogue filter kept ${moduleCount} rows`);
+await setValue('[data-region="catalogue"] input[type="search"]', '');
+await sleep(300);
+
+await click('[data-module="ojuny-server-modules:nextcloud"] .module-select');
+await sleep(1000);
+const nextcloudPreview = await evaluate(`(() => {
+  const preview = document.querySelector('[data-region="preview"]');
+  return {
+    text: preview?.textContent ?? '',
+    tabs: [...preview.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim()),
+  };
+})()`);
+for (const text of ['Cloud storage', 'Backend version', 'Source repository', 'abcdef1234567890']) {
+  if (!nextcloudPreview.text.includes(text)) {
+    throw new Error(`the preview is missing ${text}: ${nextcloudPreview.text}`);
+  }
+}
+if (!nextcloudPreview.tabs.includes('Source') || !nextcloudPreview.tabs.includes('Rendered')) {
+  throw new Error(`service preview tabs are incomplete: ${JSON.stringify(nextcloudPreview.tabs)}`);
+}
+await click('[data-region="preview"] [role="tab"]', 'Rendered');
+await sleep(300);
+const renderedContent = await evaluate('document.querySelector(".preview-content")?.textContent ?? ""');
+if (!renderedContent.includes('server-nextcloud')) {
+  throw new Error('the rendered page tab did not show the rendered page');
+}
+
+await click('[data-module="ojuny-server-modules:media"] .module-select');
+await sleep(1000);
+const metaTabs = await evaluate('[...document.querySelectorAll(\'[data-region="preview"] [role="tab"]\')].map((tab) => tab.textContent.trim())');
+for (const member of ['media-stack', 'media-movies']) {
+  if (!metaTabs.some((tab) => tab.includes(`Source · ojuny-server-modules:${member}`))) {
+    throw new Error(`the meta source tab is missing for ${member}: ${JSON.stringify(metaTabs)}`);
+  }
+  if (!metaTabs.some((tab) => tab.includes(`Rendered · ojuny-server-modules:${member}`))) {
+    throw new Error(`the meta rendered tab is missing for ${member}: ${JSON.stringify(metaTabs)}`);
+  }
+}
+
+await click('[data-module="ojuny-server-modules:nginx"] .module-select');
+await sleep(1000);
+const instanceInput = '[data-region="preview"] .instance input';
+const installDisabledBefore = await evaluate(`(() => {
+  const row = document.querySelector('[data-module="ojuny-server-modules:nginx"]');
+  return [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Install')?.disabled ?? null;
+})()`);
+if (installDisabledBefore !== true) {
+  throw new Error('the reusable module allows install without an instance');
+}
+await setValue(instanceInput, 'docs');
+await sleep(1200);
+const installDisabledAfter = await evaluate(`(() => {
+  const row = document.querySelector('[data-module="ojuny-server-modules:nginx"]');
+  return [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Install')?.disabled ?? null;
+})()`);
+if (installDisabledAfter !== false) {
+  throw new Error('the reusable module stays blocked after an instance is set');
+}
+
+await click('[data-module="ojuny-server-modules:nginx"] button', 'Install');
+await sleep(300);
+const installConfirm = await evaluate('document.querySelector(\'[data-region="confirm"]\')?.textContent ?? ""');
+for (const text of ['modules/server/server-nginx_docs.nix', 'overwritten', 'docs']) {
+  if (!installConfirm.includes(text) && !(text === 'overwritten' && installConfirm.includes('written'))) {
+    throw new Error(`the install confirmation is missing ${text}: ${installConfirm}`);
+  }
+}
+await click('[data-region="confirm"] button', 'Confirm');
+await sleep(1500);
+const installedStatus = await evaluate('document.querySelector(\'[data-state="action-status"]\')?.textContent ?? ""');
+if (!installedStatus.includes('installed modules/server/server-nginx_docs.nix')) {
+  throw new Error(`the install action did not report its output: ${installedStatus}`);
+}
+
+await click('[data-module="ojuny-server-modules:failing"] .module-select');
+await sleep(700);
+await click('[data-module="ojuny-server-modules:failing"] button', 'Install');
+await sleep(300);
+await click('[data-region="confirm"] button', 'Confirm');
+await sleep(1200);
+const failureMessage = await evaluate('document.querySelector(\'[data-state="action-error"]\')?.textContent ?? ""');
+if (!failureMessage.includes('module is broken')) {
+  throw new Error(`the CLI error is not shown unchanged: ${failureMessage}`);
+}
+
+const nextcloudRow = await evaluate(`(() => {
+  const row = document.querySelector('[data-installed="modules/server/server-nextcloud.nix"]');
+  if (!row) return { error: 'the installed Nextcloud page is missing' };
+  return {
+    state: row.querySelector('.state')?.textContent.trim() ?? '',
+    removeDisabled: [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Remove')?.disabled ?? null,
+    reinstallDisabled: [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Reinstall')?.disabled ?? null,
+  };
+})()`);
+if (nextcloudRow.error) throw new Error(nextcloudRow.error);
+if (nextcloudRow.state !== 'stale') {
+  throw new Error(`the stale installed page state is missing: ${nextcloudRow.state}`);
+}
+if (nextcloudRow.removeDisabled !== true) {
+  throw new Error('remove is not disabled while the page is enabled');
+}
+if (nextcloudRow.reinstallDisabled !== false) {
+  throw new Error('reinstall is disabled while the page is enabled');
+}
+
+await click('[data-installed="modules/server/server-miniflux.nix"] button', 'Remove');
+await sleep(300);
+const removeConfirm = await evaluate('document.querySelector(\'[data-region="confirm"]\')?.textContent ?? ""');
+if (!removeConfirm.includes('modules/server/server-miniflux.nix')) {
+  throw new Error('the remove confirmation does not name the page');
+}
+await click('[data-region="confirm"] button', 'Confirm');
+await sleep(1200);
+const removedStatus = await evaluate('document.querySelector(\'[data-state="action-status"]\')?.textContent ?? ""');
+if (!removedStatus.includes('removed modules/server/server-miniflux.nix')) {
+  throw new Error(`the remove action did not report its output: ${removedStatus}`);
+}
+
+await click('[data-installed="modules/server/server-family.nix"] button', 'Force remove');
+await sleep(300);
+const forceConfirm = await evaluate('document.querySelector(\'[data-region="confirm"]\')?.textContent ?? ""');
+if (!forceConfirm.includes('--force')) {
+  throw new Error('the force remove confirmation does not name the --force path');
+}
+await click('[data-region="confirm"] button', 'Confirm');
+await sleep(1200);
+const forcedStatus = await evaluate('document.querySelector(\'[data-state="action-status"]\')?.textContent ?? ""');
+if (!forcedStatus.includes('removed modules/server/server-family.nix')) {
+  throw new Error(`the force remove action did not report its output: ${forcedStatus}`);
+}
+
+if (errors.length) throw new Error(`browser errors: ${errors.join('\n')}`);
+console.log('server-modules browser smoke passed');
+socket.close();

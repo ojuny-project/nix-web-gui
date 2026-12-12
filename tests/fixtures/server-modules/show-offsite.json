@@ -1,0 +1,21 @@
+{
+  "repo": "ojuny-server-modules",
+  "id": "offsite",
+  "resolvedId": "offsite",
+  "name": "Offsite sync",
+  "description": "Service that needs a repository that is not enabled.",
+  "version": 1,
+  "backendVersion": 1,
+  "kind": "service",
+  "reusable": false,
+  "optionPath": "offsite",
+  "page": "pages/offsite.nix",
+  "input": "ojuny-server-modules",
+  "rev": "abcdef1234567890abcdef1234567890abcdef12",
+  "dependencies": [],
+  "requiresRepositories": ["acme-modules"],
+  "installed": false,
+  "installedVersion": null,
+  "available": false,
+  "reason": "required repository is missing: acme-modules"
+}

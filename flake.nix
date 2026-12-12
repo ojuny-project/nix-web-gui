@@ -110,12 +110,19 @@
               echo "the plugin settings editor shipped in the minimal build" >&2
               exit 1
             fi
+            grep -Rq "Available modules" "$dist" \
+              || { echo "the server-modules panel is missing from the minimal build" >&2; exit 1; }
             touch $out
           '';
           # INVENTORY: flake.5.5
           parity = pkgs.runCommand "check-parity" { } ''
             cd ${self}
             ${pkgs.bash}/bin/bash tests/check-parity.sh .
+            touch $out
+          '';
+          server-modules-widget = pkgs.runCommand "check-server-modules-widget" { } ''
+            cd ${self}
+            ${pkgs.bash}/bin/bash tests/check-server-modules-widget.sh .
             touch $out
           '';
         }
@@ -148,6 +155,37 @@
                   ${pkgs.nodejs} \
                   ${self}/tests/fixtures/ui-flake \
                   ${self}/tests/ui-smoke-editor.mjs
+                touch $out
+              '';
+          ui-smoke-server-modules =
+            pkgs.runCommand "check-ui-smoke-server-modules"
+              {
+                nativeBuildInputs = [ pkgs.curl ];
+                FONTCONFIG_FILE = "${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}";
+              }
+              ''
+                ${pkgs.bash}/bin/bash ${self}/tests/ui-check.sh \
+                  ${self.packages.${system}.default} \
+                  ${pkgs.chromium} \
+                  ${pkgs.nodejs} \
+                  ${self}/tests/fixtures/ui-flake \
+                  ${self}/tests/ui-smoke-server-modules.mjs
+                touch $out
+              '';
+          ui-smoke-server-modules-missing =
+            pkgs.runCommand "check-ui-smoke-server-modules-missing"
+              {
+                nativeBuildInputs = [ pkgs.curl ];
+                FONTCONFIG_FILE = "${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}";
+                NWG_FIXTURE_CLI = "0";
+              }
+              ''
+                ${pkgs.bash}/bin/bash ${self}/tests/ui-check.sh \
+                  ${self.packages.${system}.default} \
+                  ${pkgs.chromium} \
+                  ${pkgs.nodejs} \
+                  ${self}/tests/fixtures/ui-flake \
+                  ${self}/tests/ui-smoke-server-modules-missing.mjs
                 touch $out
               '';
         };

@@ -90,6 +90,13 @@
   /* @option widget = "theme"; label = "Color palette"; */
   services.palette = "tokyo-night-storm";
 
+  /* @option widget = "server-modules"; label = "Server modules"; group = "Modules"; */
+  ojuny.servermodules = {
+    enable = true;
+    duplicatePolicy = "priority";
+    repositories.ojuny-server-modules.enable = true;
+  };
+
   /* @option widget = "mounts"; label = "Data disks"; */
   fileSystems = {
     "/mnt/data" = {

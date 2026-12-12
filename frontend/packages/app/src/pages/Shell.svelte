@@ -1445,15 +1445,30 @@
     describePage(pageToken, menu?.file);
   }
 
+  function isServerModules(control: ScanRecord): boolean {
+    return (
+      control.widget === "server-modules" ||
+      control.path === "ojuny.servermodules"
+    );
+  }
+
+  function controlRpcCall<T>(
+    method: string,
+    params: unknown,
+  ): Promise<T> {
+    return rpc<T>(method, params, user.csrf);
+  }
+
   function flattenControls(
     controls: ScanRecord[],
     depth = 0,
   ): ScanRecord[] {
     return controls.flatMap((control) => {
       const current = { ...control, depth };
-      const children = control.children?.length
-        ? flattenControls(control.children, depth + 1)
-        : [];
+      const children =
+        control.children?.length && !isServerModules(control)
+          ? flattenControls(control.children, depth + 1)
+          : [];
       return [current, ...children];
     });
   }
@@ -2008,6 +2023,8 @@
       children: record.children?.map(descriptor),
       depth: record.depth ?? 0,
       table: record.table,
+      manifestPath: record.manifestPath,
+      command: record.command,
       origin: record.origin,
       visibleWhen: record.visibleWhen,
     };
@@ -3008,7 +3025,7 @@
                 </p>
               {:else if describing && !record.children?.length && compositeWidgets.has(record.widget ?? "")}
                 <p class="muted small">Loading widget…</p>
-              {:else if record.children?.length && record.widget === "submodule"}
+              {:else if !isServerModules(record) && record.children?.length && record.widget === "submodule"}
                 <h3
                   class="submodule-heading"
                   style={`margin-left: ${(record.depth ?? 0) * 12}px`}
@@ -3074,7 +3091,7 @@
                   fieldHelp={(name) => menuHelp[name] ?? null}
                   onstructurechange={reloadStructure}
                 />
-              {:else if compositeWidgets.has(record.widget ?? "") || record.children?.length}
+              {:else if !isServerModules(record) && (compositeWidgets.has(record.widget ?? "") || record.children?.length)}
                 <CardCollection
                   parent={record}
                   allRecords={records}
@@ -3128,6 +3145,7 @@
                   onIconPick={(current) => pickIcon(record, current)}
                   onIconPreview={(value) => previewIcon(record, value)}
                   onIconDelete={(value) => deleteIcon(record, value)}
+                  rpcCall={controlRpcCall}
                   csvList={isKeybindCsv(record)}
                 />
                 {#if record.widget === "font"}

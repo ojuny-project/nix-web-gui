@@ -37,8 +37,10 @@ Dispatch order in `Control.svelte`:
 8. `color`
 9. minimal build notice for an Ojuny kind
 10. `table-attrset` or `table-list` with at least one declared column
-11. the `rawWidgets` set, rendered as a textarea
-12. everything else, rendered as a single-line text input
+11. `server-modules`, including the frozen `ojuny.servermodules` binding while
+    the pinned metadata dependency predates the widget kind
+12. the `rawWidgets` set, rendered as a textarea
+13. everything else, rendered as a single-line text input
 
 `rawWidgets` contains `raw`, `submodule`, `horizontal-submodule`, `table-attrset`,
 `table-list`, `keybinds`, `monitors`, `users`, `secureboot`, `menu`, `plugins`,
@@ -84,6 +86,7 @@ Dispatch order in `Control.svelte`:
 | `Docker` | `docker` | Row cards with configurable container field names; empty container fields are hidden and add, remove, and rename work |
 | `Mounts` | `mounts` | `MountsPanel.svelte` and `MountDialog.svelte`: the four-column mount table with Migrate, Edit and Remove, the add row with a non-mounted partition dropdown, `/mnt/<drive>` default, Add mount and Automount all, Add tmpfs and Add bind mount, and the Unpartitioned drives tree with Modify; `mounts.save` rewrites the whole literal and rejects protected or duplicate mountpoints |
 | `SecureBoot` | `secureboot` / `secure-boot` | `SecureBootFlow.svelte` with the full staged wizard, reauthentication, and streamed rebuild output |
+| `ServerModules` | `server-modules` | `ServerModules.svelte` with the configuration, catalogue, preview and installed-page regions |
 | `Raw` | `raw` | `Textarea.svelte` |
 
 There is no `Icon` widget kind. `icon` and `image` exist only as table column
@@ -136,6 +139,68 @@ and gid to owner-mapped rows. A local list stays on screen when a save fails.
 
 The terminal runs as the signed-in device account, so sudo prompts there and the
 settings process never gains root.
+
+## Server modules panel
+
+`/home/den/repos/ojuny-future-repos/nix-web-gui/frontend/packages/ui/src/lib/controls/ServerModules.svelte`
+renders `server-modules`. The control is bound to `ojuny.servermodules` and owns
+global enable, repository enable, repository priority, duplicate policy, and the
+install, ensure, reinstall and remove actions. The frozen configuration shape is
+`enable`, `repositories.<name>.enable`, `repositories.<name>.prio` and
+`duplicatePolicy`; edited values are staged through the normal settings edit
+path, not written from the widget.
+
+The panel has four regions:
+
+- **Configuration** reads the manifest repository rows and overlays the staged
+  `ojuny.servermodules` value. A repository that is absent from the built
+  manifest is shown with a rebuild note. A declared URL that differs from the
+  locked URL shows a warning. A configuration attrset that cannot be parsed
+  falls back to a raw editor so an edit is never dropped.
+- **Available modules** calls `servermodules.list`, groups the resolved modules
+  by repository, and filters by name, ID and kind. It shows name, resolved ID,
+  version, backend version, kind, reusable flag, installed state, availability
+  and the unavailable reason. The Install or Ensure action is disabled for an
+  unavailable module.
+- **Preview** calls `servermodules.show` and `servermodules.render`. It shows
+  metadata, dependencies, required repositories, backend version, source
+  repository, locked revision and page path. A service or reusable module has a
+  Source and a Rendered tab. A meta-module has one Source tab and one Rendered
+  tab per member. A reusable module needs an instance before it renders or
+  installs.
+- **Installed pages** reads `modules/server/` through `servermodules.list`. Each
+  row shows the resolved page name, source repository, source revision, backend
+  version, file path, and the state from `servermodules.check` (`current`,
+  `stale`, `disabled source`, `orphaned` or `policy drift`). Reinstall and
+  Remove require an inline confirmation. Remove is disabled while the page
+  enable assignment is true. A page without a single enable assignment uses the
+  confirmed `Force remove` path, which passes `--force`.
+
+The panel uses these RPC methods: `servermodules.list`, `servermodules.show`,
+`servermodules.render`, `servermodules.install`, `servermodules.ensure`,
+`servermodules.reinstall`, `servermodules.remove` and `servermodules.check`.
+All of them run in the signed-in account's session worker. The worker builds an
+argument vector and never a shell string. The panel never runs the CLI in the
+root parent and never writes a page or Nix file itself.
+
+The fixed defaults are `/etc/ojuny/server-modules/inputs.json` and
+`server-modules`. The RPC methods also accept `manifestPath` and `command` so
+the engine and browser tests can use the fixture manifest and fixture CLI. The
+descriptor carries the same two fields and `Control.svelte` forwards them when
+they are present. The committed `nix-settings-gui` pin predates those fields, so
+the descriptor path stays at the defaults until the pin is updated to the GTK
+widget commit.
+
+Error states are separate:
+
+- a missing CLI keeps the configuration and installed pages visible, shows a
+  warning banner naming the command and the `ojuny-server-modules` package, and
+  disables every action;
+- a non-zero exit shows the CLI message unchanged in an error banner;
+- malformed JSON shows the parse failure and the first line of output.
+
+`server-modules` is not in `OJUNY_WIDGET_KINDS`, so the panel renders in the
+minimal build.
 
 ## Table editor
 

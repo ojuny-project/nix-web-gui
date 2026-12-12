@@ -38,6 +38,7 @@ The `Test` column states the implementation status: `implemented`, `partial`, or
 | Users | expander editor | `control.setTyped`, `structure.*` | account cards, validation, password action, home-manager sync | yes | implemented |
 | Facter | hardware profile | `control.setTyped` | UI select with `profileCatalog` profiles | yes | implemented |
 | Secure Boot | stage dialog | `secureboot.*` | status panel plus setup actions | yes | partial |
+| Server modules | settings widget | `servermodules.list`, `servermodules.show`, `servermodules.render`, `servermodules.install`, `servermodules.ensure`, `servermodules.reinstall`, `servermodules.remove`, `servermodules.check` | configuration, grouped catalogue, source and rendered preview tabs, installed pages with reinstall and remove | yes | implemented |
 | Save | save button | `edits.apply` | app shell | yes | implemented |
 | Diff | diff dialog | `edits.preview` | staged-change panel | yes | implemented |
 | Add file | file dialog | `file.add`, `file.templates` | sidebar Add file button and panel | yes | implemented |
@@ -92,6 +93,12 @@ The `Test` column states the implementation status: `implemented`, `partial`, or
 - Font, icon-theme, and cursor-theme selectors from the shared catalog, with
   monospace and variant filtering, a font preview, and icon and cursor preview
   thumbnails.
+- A Server modules panel with global enable, repository enable and priority,
+  duplicate policy, the grouped catalogue, source and rendered preview tabs, one
+  source and one rendered tab per meta-module member, the installed page state,
+  and confirmed install, ensure, reinstall and remove actions. The panel uses
+  the fixed manifest and CLI defaults and runs every CLI call in the session
+  worker. A missing CLI shows the warning state and disables the actions.
 - A Secure Boot status card with firmware mode, setup mode, key bundle, keys,
   Lanzaboote state, signed files, Windows, BitLocker, ESP space, warnings, and
   the stage title and detail.

@@ -133,6 +133,8 @@ export type ScanRecord = {
   monospace?: boolean;
   variant?: string | null;
   table?: TableJson | null;
+  manifestPath?: string | null;
+  command?: string | null;
 };
 
 export type ScanInsert = {

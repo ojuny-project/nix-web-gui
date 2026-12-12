@@ -1,0 +1,18 @@
+{
+  "reports": [
+    {
+      "severity": "error",
+      "code": "backend-drift",
+      "path": "modules/server/server-nextcloud.nix",
+      "message": "page backend version 1 does not match 2",
+      "command": "server-modules reinstall ojuny-server-modules:nextcloud"
+    },
+    {
+      "severity": "warning",
+      "code": "disabled-source",
+      "path": "modules/server/server-miniflux.nix",
+      "message": "source repository is disabled: acme-modules"
+    }
+  ],
+  "errors": 1
+}

@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+directory=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+printf '%s\n' "$@" > "$PWD/.server-modules-args" 2>/dev/null || true
+
+command=""
+ref=""
+instance=""
+force=0
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --flake|--manifest)
+      shift 2
+      ;;
+    --json|--yes)
+      shift
+      ;;
+    list|show|render|install|ensure|reinstall|remove|check)
+      command=$1
+      shift
+      break
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --instance)
+      instance=$2
+      shift 2
+      ;;
+    --repo)
+      shift 2
+      ;;
+    --reinstall)
+      shift
+      ;;
+    --force)
+      force=1
+      shift
+      ;;
+    *)
+      if [ -z "$ref" ]; then
+        ref=$1
+      fi
+      shift
+      ;;
+  esac
+done
+
+id=${ref##*:}
+
+case "$command" in
+  list)
+    cat "$directory/list.json"
+    ;;
+  show)
+    cat "$directory/show-$id.json"
+    ;;
+  render)
+    cat "$directory/render-$id.json"
+    ;;
+  install)
+    if [ "$id" = "failing" ]; then
+      echo "module is broken" >&2
+      exit 3
+    fi
+    if [ "$id" = "nginx" ] && [ -n "$instance" ]; then
+      echo "installed modules/server/server-nginx_$instance.nix"
+    else
+      echo "installed modules/server/server-$id.nix"
+    fi
+    ;;
+  ensure)
+    echo "ensured modules/server for $id"
+    ;;
+  reinstall)
+    echo "reinstalled modules/server/server-$id.nix"
+    ;;
+  remove)
+    if [ "$force" -eq 0 ] && [ "$id" = "nextcloud" ]; then
+      echo "server-nextcloud.nix is enabled; disable it and rebuild before removal" >&2
+      exit 4
+    fi
+    echo "removed modules/server/server-$id.nix"
+    ;;
+  check)
+    cat "$directory/check.json"
+    exit 1
+    ;;
+  *)
+    echo "unknown command" >&2
+    exit 2
+    ;;
+esac

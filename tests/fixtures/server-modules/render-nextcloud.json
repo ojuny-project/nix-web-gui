@@ -1,0 +1,3 @@
+{
+  "content": "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=nextcloud rev=abcdef1234567890abcdef1234567890abcdef12 backendVersion=2\n\n{ inputs, ... }:\n{\n  flake.modules.nixos.server-nextcloud = {\n    imports = [ (inputs.ojuny-server-modules.lib.mkNextcloud { name = \"nextcloud\"; optionPath = \"nextcloud\"; instance = null; }) ];\n    config = {\n      ojuny.nextcloud.enable = false;\n    };\n  };\n}\n"
+}

@@ -6,6 +6,8 @@
 # fixture copy. Arguments: package chromium node fixture smoke-script.
 set -euo pipefail
 
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
 package=$1
 chromium=$2
 node=$3
@@ -19,6 +21,16 @@ cdp=$(( port + 1 ))
 cp -r "$fixture" "$work/flake"
 chmod -R u+w "$work/flake"
 mkdir -p "$work/home" "$work/tmp"
+
+if [ "${NWG_FIXTURE_CLI:-1}" = "1" ]; then
+  fixture_cli="$repo_root/tests/fixtures/server-modules/bin/server-modules"
+  mkdir -p "$work/bin"
+  bash_path=$(command -v bash)
+  printf '#!%s\n' "$bash_path" >"$work/bin/server-modules"
+  printf 'exec "%s" "%s" "$@"\n' "$bash_path" "$fixture_cli" >>"$work/bin/server-modules"
+  chmod +x "$work/bin/server-modules"
+  export PATH="$work/bin:$PATH"
+fi
 
 export HOME="$work/home"
 export XDG_CACHE_HOME="$work/home/.cache"

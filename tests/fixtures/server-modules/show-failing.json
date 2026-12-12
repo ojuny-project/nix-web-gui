@@ -1,0 +1,21 @@
+{
+  "repo": "ojuny-server-modules",
+  "id": "failing",
+  "resolvedId": "failing",
+  "name": "Failing service",
+  "description": "Service used to check unchanged CLI errors.",
+  "version": 1,
+  "backendVersion": 1,
+  "kind": "service",
+  "reusable": false,
+  "optionPath": "failing",
+  "page": "pages/failing.nix",
+  "input": "ojuny-server-modules",
+  "rev": "abcdef1234567890abcdef1234567890abcdef12",
+  "dependencies": [],
+  "requiresRepositories": ["ojuny-server-modules"],
+  "installed": false,
+  "installedVersion": null,
+  "available": true,
+  "reason": null
+}

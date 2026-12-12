@@ -1,0 +1,3 @@
+{
+  "content": "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=nginx rev=abcdef1234567890abcdef1234567890abcdef12 backendVersion=1\n\n{ inputs, ... }:\n{\n  flake.modules.nixos.server-nginx = {\n    imports = [ (inputs.ojuny-server-modules.lib.mkNginx { name = \"nginx_docs\"; optionPath = \"nginx\"; instance = \"docs\"; }) ];\n  };\n}\n"
+}

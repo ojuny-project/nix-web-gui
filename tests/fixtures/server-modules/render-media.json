@@ -1,0 +1,13 @@
+{
+  "module": "media",
+  "pages": [
+    {
+      "member": "ojuny-server-modules:media-stack",
+      "content": "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=media-stack rev=abcdef1234567890abcdef1234567890abcdef12 backendVersion=1\n\n{ inputs, ... }:\n{\n  flake.modules.nixos.server-media-stack = {\n    imports = [ (inputs.ojuny-server-modules.lib.mkMediaStack { name = \"media-stack\"; optionPath = \"media_stack\"; instance = null; }) ];\n  };\n}\n"
+    },
+    {
+      "member": "ojuny-server-modules:media-movies",
+      "content": "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=media-movies rev=abcdef1234567890abcdef1234567890abcdef12 backendVersion=1\n\n{ inputs, ... }:\n{\n  flake.modules.nixos.server-media-movies = {\n    imports = [ (inputs.ojuny-server-modules.lib.mkMediaMovies { name = \"media-movies\"; optionPath = \"media_movies\"; instance = null; }) ];\n  };\n}\n"
+    }
+  ]
+}

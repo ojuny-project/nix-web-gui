@@ -6,6 +6,7 @@
   import NumberInput from "../controls/Number.svelte";
   import Radio from "../controls/Radio.svelte";
   import Select from "../controls/Select.svelte";
+  import ServerModules from "../controls/ServerModules.svelte";
   import Switch from "../controls/Switch.svelte";
   import Text from "../controls/Text.svelte";
   import TableInput from "../controls/Table.svelte";
@@ -31,6 +32,9 @@
     | undefined = undefined;
   export let onIconDelete:
     | ((value: string) => Promise<void>)
+    | undefined = undefined;
+  export let rpcCall:
+    | ((method: string, params: unknown) => Promise<unknown>)
     | undefined = undefined;
   export let csvList = false;
 
@@ -154,6 +158,16 @@
       {onIconPick}
       {onIconPreview}
       {onIconDelete}
+    />
+  {:else if descriptor.widget === "server-modules" || descriptor.path === "ojuny.servermodules"}
+    <ServerModules
+      {id}
+      value={typeof value === "string" ? value : String(value ?? "")}
+      {disabled}
+      call={rpcCall}
+      manifestPath={descriptor.manifestPath ?? undefined}
+      command={descriptor.command ?? undefined}
+      onchange={change}
     />
   {:else if rawWidgets.has(descriptor.widget)}
     <Textarea
