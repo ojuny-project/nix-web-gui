@@ -875,9 +875,17 @@ label:where(:not(.switch):not(.field-label)) {
   min-width: 7rem;
 }
 
+.table-field td.row-action-cell {
+  width: 1%;
+  padding-left: 0.75rem;
+  white-space: nowrap;
+}
+
 .table-field .row-actions {
   justify-content: flex-end;
-  flex-wrap: wrap;
+  align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .table-field tr.row-hidden {

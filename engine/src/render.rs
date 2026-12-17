@@ -382,6 +382,9 @@ fn is_raw_expression(raw: Option<&serde_json::Map<String, Value>>, column: &str)
 }
 
 fn table_cell(kind: &str, value: &Value, raw: bool) -> Result<String, String> {
+    if value.is_null() {
+        return Ok("null".to_string());
+    }
     if raw {
         return match value {
             Value::String(text) => Ok(expr_literal(text)),
@@ -395,7 +398,16 @@ fn table_cell(kind: &str, value: &Value, raw: bool) -> Result<String, String> {
         "bool" => Ok(switch_literal(value)?.to_string()),
         "int" | "float" => Ok(number_literal(number_value(value)?, 0)),
         "dropdown" => Ok(choice_literal(string_value(value)?)),
-        "str" | "icon" => Ok(string_literal(string_value(value)?)),
+        "str" => Ok(string_literal(string_value(value)?)),
+        "icon" | "image" => {
+            let text = string_value(value)?;
+            let trimmed = text.trim();
+            if trimmed.is_empty() || trimmed == "null" {
+                Ok("null".to_string())
+            } else {
+                Ok(string_literal(text))
+            }
+        }
         _ => match value {
             Value::Bool(enabled) => Ok(enabled.to_string()),
             Value::Number(number) => Ok(number.to_string()),
@@ -1189,6 +1201,18 @@ mod tests {
         let rendered = serialize_table(&record, false, &value).unwrap();
         assert!(rendered.contains("\"note\" = \"\";"), "{rendered}");
         assert!(rendered.contains("\"missing\" = null;"), "{rendered}");
+    }
+
+    #[test]
+    fn table_icon_null_is_unquoted() {
+        let mut record = Record::default();
+        record.spec.columns = Some(vec!["icon".into(), "badge".into()]);
+        record.spec.column_types = Some(vec!["icon".into(), "icon".into()]);
+        let value = json!({"rows": [{"key": "one", "fields": {"icon": null, "badge": ""}}]});
+        let rendered = serialize_table(&record, false, &value).unwrap();
+        assert!(rendered.contains("\"icon\" = null;"), "{rendered}");
+        assert!(rendered.contains("\"badge\" = null;"), "{rendered}");
+        assert!(!rendered.contains("\"null\""), "{rendered}");
     }
 
     // INVENTORY: render.9.3

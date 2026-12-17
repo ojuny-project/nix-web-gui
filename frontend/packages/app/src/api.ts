@@ -172,7 +172,7 @@ export type TableRowJson = {
   label?: string | null;
   hidden?: boolean;
   rawExpressions?: Record<string, boolean>;
-  fields: Record<string, string>;
+  fields: Record<string, string | null>;
 };
 
 export type TableJson = {

@@ -24,6 +24,7 @@
   let deleting: Record<string, boolean> = {};
   let iconPreviews: Record<string, string> = {};
   let loadingIcons = new Set<string>();
+  let editingKey: number | null = null;
   $: iconValues = columns.flatMap((column, index) =>
     columnTypes[index] === "icon" || columnTypes[index] === "image"
       ? rows.map((row) => row.fields[column] ?? "").filter(Boolean)
@@ -66,7 +67,7 @@
     deleting = { ...deleting, [value]: true };
     try {
       await onIconDelete(value);
-      updateCell(row, column, "", true);
+      updateCell(row, column, null, true);
     } catch {
       // Keep the value when the file could not be removed.
     } finally {
@@ -96,7 +97,7 @@
   function updateCell(
     row: TableRow,
     column: string,
-    value: string,
+    value: string | null,
     clearRaw = false,
   ) {
     const index = indexOf(row);
@@ -155,11 +156,18 @@
   }
 
   function addRow() {
-    const fields = Object.fromEntries(
-      columns.map((column, index) => [
-        column,
-        columnTypes[index] === "bool" ? "false" : "",
-      ]),
+    const fields: Record<string, string | null> = Object.fromEntries(
+      columns.map((column, index): [string, string | null] => {
+        const type = columnTypes[index] ?? "";
+        return [
+          column,
+          type === "bool"
+            ? "false"
+            : type === "icon" || type === "image"
+              ? null
+              : "",
+        ];
+      }),
     );
     onchange({ rows: [...rows, { key: "", fields }] });
   }
@@ -206,12 +214,16 @@
         <tr class:row-hidden={row.hidden}>
           {#if !list}
             <td>
-              {#if keyEditable || row.key === ""}
+              {#if keyEditable || row.key === "" || editingKey === indexOf(row)}
                 <input
                   value={row.key}
                   {disabled}
                   placeholder="key"
                   oninput={(event) => updateKey(row, event.currentTarget.value)}
+                  onfocus={() => (editingKey = indexOf(row))}
+                  onblur={() => {
+                    if (editingKey === indexOf(row)) editingKey = null;
+                  }}
                 />
               {:else}
                 <code title="Locked row key">{row.label || row.key}</code>
@@ -317,36 +329,38 @@
               {/if}
             </td>
           {/each}
-          <td class="row-actions">
-            {#if list && row.label}
-              <span class="muted small">{row.label}</span>
-            {/if}
-            <button
-              type="button"
-              class="ghost tiny"
-              {disabled}
-              title="Move up"
-              onclick={() => move(row, -1)}
-            >
-              Up
-            </button>
-            <button
-              type="button"
-              class="ghost tiny"
-              {disabled}
-              title="Move down"
-              onclick={() => move(row, 1)}
-            >
-              Down
-            </button>
-            <button
-              type="button"
-              class="ghost tiny"
-              {disabled}
-              onclick={() => removeRow(row)}
-            >
-              Remove
-            </button>
+          <td class="row-action-cell">
+            <div class="row-actions">
+              {#if list && row.label}
+                <span class="muted small">{row.label}</span>
+              {/if}
+              <button
+                type="button"
+                class="ghost tiny"
+                {disabled}
+                title="Move up"
+                onclick={() => move(row, -1)}
+              >
+                Up
+              </button>
+              <button
+                type="button"
+                class="ghost tiny"
+                {disabled}
+                title="Move down"
+                onclick={() => move(row, 1)}
+              >
+                Down
+              </button>
+              <button
+                type="button"
+                class="ghost tiny"
+                {disabled}
+                onclick={() => removeRow(row)}
+              >
+                Remove
+              </button>
+            </div>
           </td>
         </tr>
       {/each}

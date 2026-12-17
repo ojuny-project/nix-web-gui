@@ -82,7 +82,7 @@ export type TableRow = {
     equalsAny?: string[];
     notEquals?: string | null;
   } | null;
-  fields: Record<string, string>;
+  fields: Record<string, string | null>;
   rawExpressions?: Record<string, boolean>;
 };
 

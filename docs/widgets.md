@@ -211,13 +211,14 @@ The table keeps row order in the submitted array.
 - Hidden rows are filtered out until `Show N hidden row(s)` is enabled. New rows
   are added visible.
 - An attribute-set row shows a key cell. The key is editable when
-  `keyEditable` is true or the row key is empty; otherwise it renders as a
-  locked label using `row.label || row.key`.
+  `keyEditable` is true, while the row key is empty, or while its input has
+  focus; otherwise it renders as a locked label using `row.label || row.key`.
 - For `table-list` the first column is static when `firstValueEditable` is
   false. The row label appears beside the row actions when one is declared.
 - `bool` columns render as checkboxes, `dropdown` columns as a select when the
   table has `choices`, and `icon` or `image` columns as a thumbnail plus input
-  and a `Pick` button that uploads through `preview.upload`.
+  and a `Pick` button that uploads through `preview.upload`. Null icon cells
+  show an empty input and serialize as unquoted `null`.
 - Every row can move up or down and can be removed. `Add row` appends a row.
 - The editor submits `{ "rows": [...] }` through `control.setTyped`. The engine
   serializer writes quoted keys for attribute sets and bare attribute-set

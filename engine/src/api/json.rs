@@ -75,6 +75,10 @@ fn table_json(record: &Record) -> Value {
             let mut fields = Map::new();
             let mut raw_expressions = Map::new();
             for (key, value) in &row.fields {
+                if value.trim() == "null" {
+                    fields.insert(key.clone(), Value::Null);
+                    continue;
+                }
                 match crate::render::table_string_value(value) {
                     Some(text) => {
                         fields.insert(key.clone(), json!(text));
@@ -182,6 +186,21 @@ pub fn page_json(menu: &MenuModel) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn null_table_cells_are_json_null() {
+        let mut record = Record::default();
+        record.spec.widget = Some(WidgetKind::TableList);
+        record.spec.columns = Some(vec!["name".to_string(), "icon".to_string()]);
+        record.spec.column_types = Some(vec!["str".to_string(), "icon".to_string()]);
+        record.value = r#"[ { name = "one"; icon = null; } ]"#.to_string();
+
+        let table = table_json(&record);
+        let row = &table["rows"][0];
+        assert_eq!(row["fields"]["name"], "one");
+        assert!(row["fields"]["icon"].is_null());
+        assert!(row["rawExpressions"].get("icon").is_none());
+    }
 
     #[test]
     fn marks_non_string_table_cells_as_raw() {
