@@ -355,7 +355,7 @@ in
 
   # INVENTORY: flake.12.4
   flake-12-4 = pkgs.runCommand "inventory-flake-12-4" { } ''
-    grep -Fq 'e5ed47a48d311747cada08184e16997024c6a1f5' ${self}/Cargo.lock
+    grep -Fq '22e4910ef6288a2b6376f0b62b48af882bdae593' ${self}/Cargo.lock
     grep -Fq 'nix-settings-gui-0.1.0' ${self}/nix/package.nix
     ! grep -Eq 'vendor/nix-settings-gui|path = "\.\./nix-settings-gui"' ${self}/nix/package.nix
     test -x ${pkgDefault}/bin/nix-web-gui

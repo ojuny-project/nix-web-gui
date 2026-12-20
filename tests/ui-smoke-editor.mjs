@@ -121,7 +121,9 @@ await send('Network.setCookie', {
   sameSite: 'Strict',
 });
 await send('Page.navigate', { url: `${origin}/` });
-await sleep(4000);
+if (!(await waitFor(`Boolean([...document.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Edit file')) && !document.body.innerText.includes('Loading widget')`, 30000))) {
+  throw new Error('the page did not finish loading');
+}
 
 await evaluate(`(() => {
   const button = [...document.querySelectorAll('button')]

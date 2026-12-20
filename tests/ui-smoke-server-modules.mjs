@@ -48,7 +48,7 @@ function send(method, params = {}) {
     socket.send(JSON.stringify({ id, method, params }));
   });
 }
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function evaluate(expression) {
   const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
   if (result.result?.exceptionDetails) {
@@ -56,6 +56,31 @@ async function evaluate(expression) {
     throw new Error(detail);
   }
   return result.result?.result?.value;
+}
+async function waitFor(expression, timeout = 60000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await evaluate(expression)) return true;
+    await delay(200);
+  }
+  return false;
+}
+async function settle(ms) {
+  let previous = null;
+  let stable = 0;
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    const current = await evaluate('document.body.innerText');
+    if (previous !== null && current === previous && !current.includes('Loading widget')) {
+      stable += 200;
+      if (stable >= 400) break;
+    } else {
+      stable = 0;
+      previous = current;
+    }
+    await delay(200);
+  }
+  await delay(ms);
 }
 async function click(selector, text) {
   const clicked = await evaluate(`(() => {
@@ -94,7 +119,9 @@ await send('Network.setCookie', {
   sameSite: 'Strict',
 });
 await send('Page.navigate', { url: `${origin}/` });
-await sleep(6000);
+if (!(await waitFor('document.body.innerText.includes("Server modules") && !document.body.innerText.includes("Loading widget")'))) {
+  throw new Error('the page did not finish loading');
+}
 
 const body = await evaluate('document.body.innerText');
 for (const text of ['Server modules', 'Configuration', 'Available modules', 'Preview', 'Installed pages']) {
@@ -122,14 +149,14 @@ if (!lockedWarning) {
 }
 
 await setValue('[data-region="catalogue"] input[type="search"]', 'nginx');
-await sleep(300);
+await settle(300);
 let moduleCount = await evaluate('document.querySelectorAll("[data-module]").length');
 if (moduleCount !== 1) throw new Error(`the catalogue filter kept ${moduleCount} rows`);
 await setValue('[data-region="catalogue"] input[type="search"]', '');
-await sleep(300);
+await settle(300);
 
 await click('[data-module="ojuny-server-modules:nextcloud"] .module-select');
-await sleep(1000);
+await settle(1000);
 const nextcloudPreview = await evaluate(`(() => {
   const preview = document.querySelector('[data-region="preview"]');
   return {
@@ -146,14 +173,14 @@ if (!nextcloudPreview.tabs.includes('Source') || !nextcloudPreview.tabs.includes
   throw new Error(`service preview tabs are incomplete: ${JSON.stringify(nextcloudPreview.tabs)}`);
 }
 await click('[data-region="preview"] [role="tab"]', 'Rendered');
-await sleep(300);
+await settle(300);
 const renderedContent = await evaluate('document.querySelector(".preview-content")?.textContent ?? ""');
 if (!renderedContent.includes('server-nextcloud')) {
   throw new Error('the rendered page tab did not show the rendered page');
 }
 
 await click('[data-module="ojuny-server-modules:media"] .module-select');
-await sleep(1000);
+await settle(1000);
 const metaTabs = await evaluate('[...document.querySelectorAll(\'[data-region="preview"] [role="tab"]\')].map((tab) => tab.textContent.trim())');
 for (const member of ['media-stack', 'media-movies']) {
   if (!metaTabs.some((tab) => tab.includes(`Source · ojuny-server-modules:${member}`))) {
@@ -165,7 +192,7 @@ for (const member of ['media-stack', 'media-movies']) {
 }
 
 await click('[data-module="ojuny-server-modules:nginx"] .module-select');
-await sleep(1000);
+await settle(1000);
 const instanceInput = '[data-region="preview"] .instance input';
 const installDisabledBefore = await evaluate(`(() => {
   const row = document.querySelector('[data-module="ojuny-server-modules:nginx"]');
@@ -175,7 +202,7 @@ if (installDisabledBefore !== true) {
   throw new Error('the reusable module allows install without an instance');
 }
 await setValue(instanceInput, 'docs');
-await sleep(1200);
+await settle(1200);
 const installDisabledAfter = await evaluate(`(() => {
   const row = document.querySelector('[data-module="ojuny-server-modules:nginx"]');
   return [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Install')?.disabled ?? null;
@@ -185,7 +212,7 @@ if (installDisabledAfter !== false) {
 }
 
 await click('[data-module="ojuny-server-modules:nginx"] button', 'Install');
-await sleep(300);
+await settle(300);
 const installConfirm = await evaluate('document.querySelector(\'[data-region="confirm"]\')?.textContent ?? ""');
 for (const text of ['modules/server/server-nginx_docs.nix', 'overwritten', 'docs']) {
   if (!installConfirm.includes(text) && !(text === 'overwritten' && installConfirm.includes('written'))) {
@@ -193,18 +220,18 @@ for (const text of ['modules/server/server-nginx_docs.nix', 'overwritten', 'docs
   }
 }
 await click('[data-region="confirm"] button', 'Confirm');
-await sleep(1500);
+await settle(1500);
 const installedStatus = await evaluate('document.querySelector(\'[data-state="action-status"]\')?.textContent ?? ""');
 if (!installedStatus.includes('installed modules/server/server-nginx_docs.nix')) {
   throw new Error(`the install action did not report its output: ${installedStatus}`);
 }
 
 await click('[data-module="ojuny-server-modules:failing"] .module-select');
-await sleep(700);
+await settle(700);
 await click('[data-module="ojuny-server-modules:failing"] button', 'Install');
-await sleep(300);
+await settle(300);
 await click('[data-region="confirm"] button', 'Confirm');
-await sleep(1200);
+await settle(1200);
 const failureMessage = await evaluate('document.querySelector(\'[data-state="action-error"]\')?.textContent ?? ""');
 if (!failureMessage.includes('module is broken')) {
   throw new Error(`the CLI error is not shown unchanged: ${failureMessage}`);
@@ -231,26 +258,26 @@ if (nextcloudRow.reinstallDisabled !== false) {
 }
 
 await click('[data-installed="modules/server/server-miniflux.nix"] button', 'Remove');
-await sleep(300);
+await settle(300);
 const removeConfirm = await evaluate('document.querySelector(\'[data-region="confirm"]\')?.textContent ?? ""');
 if (!removeConfirm.includes('modules/server/server-miniflux.nix')) {
   throw new Error('the remove confirmation does not name the page');
 }
 await click('[data-region="confirm"] button', 'Confirm');
-await sleep(1200);
+await settle(1200);
 const removedStatus = await evaluate('document.querySelector(\'[data-state="action-status"]\')?.textContent ?? ""');
 if (!removedStatus.includes('removed modules/server/server-miniflux.nix')) {
   throw new Error(`the remove action did not report its output: ${removedStatus}`);
 }
 
 await click('[data-installed="modules/server/server-family.nix"] button', 'Force remove');
-await sleep(300);
+await settle(300);
 const forceConfirm = await evaluate('document.querySelector(\'[data-region="confirm"]\')?.textContent ?? ""');
 if (!forceConfirm.includes('--force')) {
   throw new Error('the force remove confirmation does not name the --force path');
 }
 await click('[data-region="confirm"] button', 'Confirm');
-await sleep(1200);
+await settle(1200);
 const forcedStatus = await evaluate('document.querySelector(\'[data-state="action-status"]\')?.textContent ?? ""');
 if (!forcedStatus.includes('removed modules/server/server-family.nix')) {
   throw new Error(`the force remove action did not report its output: ${forcedStatus}`);

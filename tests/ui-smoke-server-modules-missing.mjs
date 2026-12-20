@@ -41,7 +41,7 @@ function send(method, params = {}) {
     socket.send(JSON.stringify({ id, method, params }));
   });
 }
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function evaluate(expression) {
   const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
   if (result.result?.exceptionDetails) {
@@ -49,6 +49,31 @@ async function evaluate(expression) {
     throw new Error(detail);
   }
   return result.result?.result?.value;
+}
+async function waitFor(expression, timeout = 60000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await evaluate(expression)) return true;
+    await delay(200);
+  }
+  return false;
+}
+async function settle(ms) {
+  let previous = null;
+  let stable = 0;
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    const current = await evaluate('document.body.innerText');
+    if (previous !== null && current === previous && !current.includes('Loading widget')) {
+      stable += 200;
+      if (stable >= 400) break;
+    } else {
+      stable = 0;
+      previous = current;
+    }
+    await delay(200);
+  }
+  await delay(ms);
 }
 
 await send('Runtime.enable');
@@ -65,7 +90,9 @@ await send('Network.setCookie', {
   sameSite: 'Strict',
 });
 await send('Page.navigate', { url: `${origin}/` });
-await sleep(6000);
+if (!(await waitFor('document.body.innerText.includes("Server modules") && !document.body.innerText.includes("Loading widget")'))) {
+  throw new Error('the page did not finish loading');
+}
 
 const body = await evaluate('document.body.innerText');
 for (const text of ['Server modules', 'Configuration', 'Installed pages']) {

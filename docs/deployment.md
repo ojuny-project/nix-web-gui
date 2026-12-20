@@ -48,7 +48,7 @@ frontend is not built.
 ## Engine dependency
 
 `nix-settings-gui` is the engine crate and DSL. `engine/Cargo.toml` pins it to
-`e5ed47a48d311747cada08184e16997024c6a1f5`, and `Cargo.lock` records the same
+`22e4910ef6288a2b6376f0b62b48af882bdae593`, and `Cargo.lock` records the same
 revision. A fresh clone builds without a local checkout.
 
 ## NixOS module

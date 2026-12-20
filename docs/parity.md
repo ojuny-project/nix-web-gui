@@ -154,7 +154,7 @@ The `Test` column states the implementation status: `implemented`, `partial`, or
 - `checks.ui-smoke` and `checks.ui-smoke-editor` drive the real UI over CDP, and
   `checks.parity` guards the widget names.
 - `engine/Cargo.toml` pins `nix-settings-gui` to
-  `e5ed47a48d311747cada08184e16997024c6a1f5`. `Cargo.lock` records the same
+  `22e4910ef6288a2b6376f0b62b48af882bdae593`. `Cargo.lock` records the same
   revision. Only the `binary-url.json` release manifest is undecided.
 
 ## Documented limitation

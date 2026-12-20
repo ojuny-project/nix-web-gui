@@ -73,7 +73,7 @@ function send(method, params = {}) {
     socket.send(JSON.stringify({ id, method, params }));
   });
 }
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function evaluate(expression) {
   const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
   if (result.result?.exceptionDetails) {
@@ -81,6 +81,31 @@ async function evaluate(expression) {
     throw new Error(detail);
   }
   return result.result?.result?.value;
+}
+async function waitFor(expression, timeout = 60000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await evaluate(expression)) return true;
+    await delay(200);
+  }
+  return false;
+}
+async function settle(ms) {
+  let previous = null;
+  let stable = 0;
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    const current = await evaluate('document.body.innerText');
+    if (previous !== null && current === previous && !current.includes('Loading widget')) {
+      stable += 200;
+      if (stable >= 400) break;
+    } else {
+      stable = 0;
+      previous = current;
+    }
+    await delay(200);
+  }
+  await delay(ms);
 }
 
 await send('Runtime.enable');
@@ -97,7 +122,9 @@ await send('Network.setCookie', {
   sameSite: 'Strict',
 });
 await send('Page.navigate', { url: `${origin}/` });
-await sleep(6000);
+if (!(await waitFor('document.body.innerText.includes("Users") && !document.body.innerText.includes("Loading widget")'))) {
+  throw new Error('the page did not finish loading');
+}
 
 const body = await evaluate(
   'document.body.innerText + "\\n" + [...document.querySelectorAll("input,textarea,select")].map((input) => input.value).join("\\n")',
@@ -142,7 +169,7 @@ const mountRowFound = await evaluate(`(() => {
   return true;
 })()`);
 if (!mountRowFound) throw new Error('the fixture mount row is missing');
-await sleep(400);
+await settle(400);
 const mountDialog = await evaluate(`(() => {
   const modal = document.querySelector('.modal[aria-label="Mount"]');
   if (!modal) return { error: 'mount dialog missing' };
@@ -173,13 +200,13 @@ await evaluate(`(() => {
   [...modal.querySelectorAll('button')]
     .find((button) => button.textContent.trim() === 'Cancel')?.click();
 })()`);
-await sleep(200);
+await settle(200);
 const hiddenInitially = await evaluate(
   'document.body.innerText.includes("Conditional value")',
 );
 if (hiddenInitially) throw new Error('visibleWhen control rendered while false');
 await evaluate('document.getElementById("control-services-showExtra").click()');
-await sleep(500);
+await settle(500);
 const shownAfterToggle = await evaluate(
   'document.body.innerText.includes("Conditional value")',
 );
@@ -196,7 +223,7 @@ await evaluate(`(() => {
   setter.call(input, 'catppuccin');
   input.dispatchEvent(new Event('input', { bubbles: true }));
 })()`);
-await sleep(400);
+await settle(400);
 const themeRowsFiltered = await evaluate('document.querySelectorAll(".theme-row").length');
 if (!(themeRowsFiltered > 0 && themeRowsFiltered < themeRowsBefore)) {
   throw new Error(`theme search did not filter (${themeRowsFiltered}/${themeRowsBefore})`);
@@ -207,12 +234,12 @@ await evaluate(`(() => {
   setter.call(input, '');
   input.dispatchEvent(new Event('input', { bubbles: true }));
 })()`);
-await sleep(300);
+await settle(300);
 const themeGroups = await evaluate('document.querySelectorAll(".theme-group").length');
 if (themeGroups < 1) throw new Error('theme groups missing');
 const themeRowsOpen = await evaluate('document.querySelectorAll(".theme-row").length');
 await evaluate('document.querySelector(".theme-group").click()');
-await sleep(300);
+await settle(300);
 const themeRowsClosed = await evaluate('document.querySelectorAll(".theme-row").length');
 if (themeRowsClosed >= themeRowsOpen) {
   throw new Error(`theme group did not collapse (${themeRowsClosed}/${themeRowsOpen})`);
@@ -224,7 +251,7 @@ await evaluate(`(() => {
   if (!button) throw new Error('Discard button missing');
   button.click();
 })()`);
-await sleep(500);
+await settle(500);
 
 const cards = await evaluate('document.querySelectorAll(".row-card").length');
 const monitorTiles = await evaluate('document.querySelectorAll(".monitor-tile").length');
@@ -238,7 +265,7 @@ await evaluate(`(() => {
   if (!row) throw new Error('no bind row');
   [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Edit').click();
 })()`);
-await sleep(400);
+await settle(400);
 const bindFields = await evaluate('document.querySelectorAll(".bind-field input").length');
 if (bindFields < 2) throw new Error(`expected bind edit fields, saw ${bindFields}`);
 
@@ -246,7 +273,7 @@ const users = `[...document.querySelectorAll('.card-collection')].find((collecti
 if (!(await evaluate(`Boolean(${users})`))) throw new Error('Users collection missing');
 
 await evaluate(`(${users}).querySelector('button').click()`);
-await sleep(300);
+await settle(300);
 await evaluate(`(() => {
   const panel = [...document.querySelectorAll('.panel')].find((item) => item.textContent.includes('Add row to Users'));
   const input = panel.querySelector('input');
@@ -254,7 +281,7 @@ await evaluate(`(() => {
   input.dispatchEvent(new Event('input', { bubbles: true }));
   panel.querySelector('button[type=submit]').click();
 })()`);
-await sleep(1200);
+await settle(1200);
 let titles = await evaluate('[...document.querySelectorAll(".row-card strong")].map((item) => item.textContent.trim())');
 if (!titles.includes('bob')) throw new Error('add row did not create bob');
 
@@ -263,7 +290,7 @@ await evaluate(`(() => {
   const card = [...document.querySelectorAll('.row-card')].find((item) => item.querySelector('strong')?.textContent.trim() === 'bob');
   [...card.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Rename').click();
 })()`);
-await sleep(1200);
+await settle(1200);
 titles = await evaluate('[...document.querySelectorAll(".row-card strong")].map((item) => item.textContent.trim())');
 if (!titles.includes('carol') || titles.includes('bob')) throw new Error('rename failed');
 
@@ -272,7 +299,7 @@ await evaluate(`(() => {
   const card = [...document.querySelectorAll('.row-card')].find((item) => item.querySelector('strong')?.textContent.trim() === 'carol');
   [...card.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Remove').click();
 })()`);
-await sleep(1200);
+await settle(1200);
 titles = await evaluate('[...document.querySelectorAll(".row-card strong")].map((item) => item.textContent.trim())');
 if (titles.includes('carol')) throw new Error('remove failed');
 
@@ -287,7 +314,7 @@ await evaluate(`(() => {
   tile.dispatchEvent(event('pointermove', x + 30));
   tile.dispatchEvent(event('pointerup', x + 30));
 })()`);
-await sleep(600);
+await settle(600);
 const after = await evaluate('Number(document.querySelector(\'input[id$="-xPos"]\')?.value ?? 0)');
 if (!(after > before)) throw new Error(`monitor drag did not update xPos: ${before} -> ${after}`);
 const gridBefore = await evaluate('Number(document.querySelector(\'input[id$="-col"]\')?.value ?? 0)');
@@ -299,7 +326,7 @@ await evaluate(`(() => {
   handle.dispatchEvent(event('pointermove', rect.x + 120));
   handle.dispatchEvent(event('pointerup', rect.x + 120));
 })()`);
-await sleep(600);
+await settle(600);
 const gridAfter = await evaluate('Number(document.querySelector(\'input[id$="-col"]\')?.value ?? 0)');
 if (!(gridAfter > gridBefore)) throw new Error(`grid drag did not update col: ${gridBefore} -> ${gridAfter}`);
 
@@ -310,7 +337,7 @@ await evaluate(`(() => {
   [...card.querySelectorAll('button')]
     .find((button) => button.textContent.trim() === 'Set password')?.click();
 })()`);
-await sleep(400);
+await settle(400);
 const passwordPanel = await evaluate(`(() => {
   const panel = [...document.querySelectorAll('.panel')]
     .find((item) => item.querySelector('h2')?.textContent.trim() === 'Set password');
@@ -339,13 +366,13 @@ await evaluate(`(() => {
   inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
   panel.querySelector('button[type=submit]').click();
 })()`);
-await sleep(3000);
+await settle(3000);
 const passwordStatus = await evaluate('document.querySelector(".bottombar .left")?.textContent ?? ""');
 if (!passwordStatus.includes('Password hash staged')) {
   throw new Error(`password hash was not staged: ${passwordStatus}`);
 }
 await clickText('Diff');
-await sleep(600);
+await settle(600);
 const passwordDiff = await evaluate('document.querySelector("pre.diff")?.textContent ?? ""');
 const addedHashLine = passwordDiff
   .split('\n')
@@ -375,10 +402,10 @@ async function setInput(id, value) {
 
 await setInput('control-networking-hostName', 'nixos-check');
 await setInput('control-services-applyTarget', 'after');
-await sleep(600);
+await settle(600);
 
 await clickText('Diff');
-await sleep(600);
+await settle(600);
 const diffText = await evaluate('document.querySelector("pre.diff")?.textContent ?? ""');
 if (!diffText.includes('nixos-check')) throw new Error('diff did not show the staged hostname');
 
@@ -390,12 +417,12 @@ const mediaItem = await evaluate(`(() => {
   return true;
 })()`);
 if (!mediaItem) throw new Error('media picker did not list one.png');
-await sleep(400);
+await settle(400);
 const background = await evaluate('document.getElementById("control-services-background")?.value ?? ""');
 if (!background.includes('one.png')) throw new Error(`media selection did not change the value: ${background}`);
 
 await clickText('Save');
-await sleep(2500);
+await settle(2500);
 const savedStatus = await evaluate('document.querySelector(".bottombar .left")?.textContent ?? ""');
 if (!savedStatus.includes('Saved')) throw new Error(`save did not finish: ${savedStatus}`);
 if (fixture) {
@@ -420,7 +447,7 @@ if (fixture) {
 }
 
 await clickText('Add option');
-await sleep(800);
+await settle(800);
 await evaluate(`(() => {
   const panel = [...document.querySelectorAll('.panel')]
     .find((item) => item.querySelector('h2')?.textContent.trim() === 'Add option');
@@ -435,12 +462,12 @@ await evaluate(`(() => {
   inputs[2].dispatchEvent(new Event('input', { bubbles: true }));
   panel.querySelector('button[type=submit]').click();
 })()`);
-await sleep(1500);
+await settle(1500);
 const addedBody = await evaluate('document.body.innerText');
 if (!addedBody.includes('Added option')) throw new Error('add option did not create a control');
 
 await clickText('Add file');
-await sleep(800);
+await settle(800);
 if (fixture) {
   await evaluate(`(() => {
     const panel = [...document.querySelectorAll('.panel')]
@@ -456,12 +483,12 @@ if (fixture) {
     inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
     panel.querySelector('button[type=submit]').click();
   })()`);
-  await sleep(1500);
+  await settle(1500);
   if (!existsSync(`${fixture}/modules/extra.nix`)) throw new Error('add file did not create the module');
 }
 
 await setInput('control-networking-hostName', 'nixos-rebuilt');
-await sleep(400);
+await settle(400);
 const switchLayout = await evaluate(`(() => {
   const control = document.querySelector('.field .switch');
   if (!control) return { error: 'switch missing' };
@@ -494,7 +521,7 @@ if (
 }
 
 await clickText('Save & rebuild');
-await sleep(5000);
+await settle(5000);
 const terminalText = await evaluate(`(() => {
   const terminal = window.__nwgTerminal;
   if (!terminal) return '';
@@ -519,7 +546,7 @@ const spacePrevented = await evaluate(`(() => {
 if (spacePrevented) throw new Error('the terminal host still swallows space keydown events');
 
 await clickText('Clear');
-await sleep(300);
+await settle(300);
 const clearedTerminal = await evaluate(`(() => {
   const terminal = window.__nwgTerminal;
   if (!terminal) return { error: 'terminal missing' };
@@ -535,7 +562,7 @@ if (clearedTerminal.text.includes('rebuilt')) throw new Error('Clear kept the pr
 if (!clearedTerminal.kept) throw new Error('Clear removed the prompt line');
 
 await clickText('Settings');
-await sleep(800);
+await settle(800);
 const configBody = await evaluate('document.body.innerText');
 if (!configBody.includes('Environment reload command')) {
   throw new Error('environment reload field is missing from the config panel');
@@ -553,7 +580,7 @@ if (/tokyo-night|everforest|nix-settings-gui|color palettes/i.test(chrome)) {
 }
 
 await clickText('Flake Inputs');
-await sleep(600);
+await settle(600);
 const flakeBody = await evaluate('document.body.innerText');
 if (!flakeBody.includes('Add input')) throw new Error('flake inputs view did not open');
 if (!flakeBody.includes('Configure') && !flakeBody.includes('Add nixpkgs')) {
