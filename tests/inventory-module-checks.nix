@@ -553,6 +553,18 @@ in
       && occurrences "--secure-cookie" exec == 1
     );
 
+  # INVENTORY: module.17.6
+  module-17-6 =
+    let
+      service = (enabled [ ]).systemd.services.nix-web-gui-terminald.serviceConfig;
+    in
+    check "module-17-6" (
+      service.User == "root"
+      && service.Restart == "always"
+      && service.RestartSec == "2s"
+      && service.TimeoutStopSec == "5s"
+    );
+
   # INVENTORY: module.18.1
   module-18-1 =
     let

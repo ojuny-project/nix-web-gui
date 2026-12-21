@@ -102,8 +102,9 @@ The module:
 - passes `--flake`, `--session-ttl-secs`, `--max-sessions`, one
   `--allowed-group` per entry, `--secure-cookie` only when enabled, and
   `--terminald-socket` when `terminald.enable` is true;
-- starts `nix-web-gui-terminald` as `root` with `Restart = always`, after
-  `network.target`, and makes the web service want and order after it;
+- starts `nix-web-gui-terminald` as `root` with `Restart = always` and
+  `TimeoutStopSec = 5s`, after `network.target`, and makes the web service want
+  and order after it;
 - adds `services.nix-web-gui.port` to
   `networking.firewall.allowedTCPPorts` only when `openFirewall` is true and
   the listen address is not `127.0.0.1`.

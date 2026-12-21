@@ -202,6 +202,7 @@ in
         User = "root";
         Restart = "always";
         RestartSec = "2s";
+        TimeoutStopSec = "5s";
         NoNewPrivileges = false;
       };
     };
