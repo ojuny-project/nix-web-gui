@@ -160,6 +160,9 @@ const mountPlaceholder = await evaluate(`(() => {
 if (!mountPlaceholder) {
   throw new Error('the mounts add row is missing the /mnt/<drive> placeholder');
 }
+if (!(await waitFor(`Boolean([...document.querySelectorAll('.mount-table tbody tr')].find((item) => item.textContent.includes('/mnt/data')))`))) {
+  throw new Error('the fixture mount row is missing');
+}
 const mountRowFound = await evaluate(`(() => {
   const row = [...document.querySelectorAll('.mount-table tbody tr')]
     .find((item) => item.textContent.includes('/mnt/data'));

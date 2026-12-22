@@ -131,6 +131,9 @@ for (const text of ['Server modules', 'Configuration', 'Available modules', 'Pre
   }
 }
 
+if (!(await waitFor(`Boolean(document.querySelector('[data-repository="acme-modules"]')) && document.querySelectorAll('[data-module]').length > 0`))) {
+  throw new Error('the catalogue did not load');
+}
 const canonicalChecked = await evaluate(`(() => {
   const row = document.querySelector('[data-repository="ojuny-server-modules"]');
   return Boolean(row?.querySelector('input[type="checkbox"]')?.checked);
