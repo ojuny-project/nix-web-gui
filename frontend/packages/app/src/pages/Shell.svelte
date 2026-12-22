@@ -522,6 +522,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (view === "editor") return;
     const modifier = event.ctrlKey || event.metaKey;
     if (modifier && event.key.toLowerCase() === "s") {
       event.preventDefault();

@@ -186,6 +186,26 @@ if (!written.includes('networking.hostName = "nixos";')) {
   throw new Error('file.format did not write the formatted file');
 }
 
+const editMarker = '# ctrl-s-marker';
+await evaluate(`(() => {
+  const view = window.__nwgEditor;
+  view.dispatch({ changes: { from: 0, to: 0, insert: ${JSON.stringify(`${editMarker}\n`)} } });
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+})()`);
+let savedByShortcut = false;
+const saveDeadline = Date.now() + 10000;
+while (Date.now() < saveDeadline) {
+  if (readFileSync(target, 'utf8').startsWith(editMarker)) {
+    savedByShortcut = true;
+    break;
+  }
+  await sleep(100);
+}
+if (!savedByShortcut) throw new Error('Ctrl+S did not save the editor file');
+if (!(await evaluate(`window.__nwgEditor.state.doc.toString().startsWith(${JSON.stringify(editMarker)})`))) {
+  throw new Error('Ctrl+S reset the editor content');
+}
+
 const diagnostics = await evaluate(`(() => {
   const list = document.querySelector('.diagnostics');
   if (!list) return null;

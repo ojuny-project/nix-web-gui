@@ -83,13 +83,23 @@
   ]);
 
   onMount(() => {
+    window.addEventListener("keydown", onKeydown);
     void boot();
     return () => {
+      window.removeEventListener("keydown", onKeydown);
       closeLsp();
       view?.destroy();
       view = null;
     };
   });
+
+  function onKeydown(event: KeyboardEvent) {
+    const modifier = event.ctrlKey || event.metaKey;
+    if (!modifier || event.key.toLowerCase() !== "s") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (text !== original && !busy && !loading) void save();
+  }
 
   async function boot() {
     await load();

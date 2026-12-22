@@ -254,9 +254,11 @@ The sidebar `Add file` button opens the panel.
 with a Nix language mode, line numbers, search, undo, and bracket matching. It
 calls `file.read`, and `file.format` runs `nixfmt` with a parse check. The editor
 also connects to `/api/lsp`, which runs `nixd` as the signed-in account for
-diagnostics, completion and formatting. Saving calls `file.write`, reloads the
-session and rescans the page. Only `.nix` files inside the flake root are
-readable or writable.
+diagnostics, completion and formatting. `Ctrl+S` or `Cmd+S` saves the open file
+without leaving the editor, and the shell does not intercept editor shortcuts
+such as `Ctrl+F` or `Ctrl+R`. Saving calls `file.write`, reloads the session and
+rescans the page. Only `.nix` files inside the flake root are readable or
+writable.
 
 ## Add option
 
