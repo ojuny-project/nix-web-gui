@@ -35,6 +35,8 @@
     prio?: number;
   };
 
+  type DependencyEntry = string | { anyOf: string[] };
+
   type CatalogueModule = {
     repo: string;
     id: string;
@@ -49,7 +51,8 @@
     page?: string | null;
     input?: string | null;
     rev?: string | null;
-    dependencies?: string[];
+    dependencies?: DependencyEntry[];
+    integration?: DependencyEntry[];
     requiresRepositories?: string[];
     installed?: boolean;
     installedVersion?: number | null;
@@ -546,6 +549,18 @@
     return `modules/00-modules/server-${resolved}${suffix}.nix`;
   }
 
+  function formatDependencyEntries(entries?: DependencyEntry[] | null): string {
+    return (
+      (entries ?? [])
+        .map((entry) =>
+          typeof entry === "string"
+            ? entry
+            : `any-of(${entry.anyOf.join(", ")})`,
+        )
+        .join(", ") || "none"
+    );
+  }
+
   function requestInstall(module: CatalogueModule) {
     if (!canAct) return;
     void refreshStaged();
@@ -565,7 +580,8 @@
       `Locked revision: ${module.rev ?? repositoryRev ?? "unknown"}`,
       `Module: ${module.repo}:${module.id}`,
       `Backend version: ${module.backendVersion ?? "unknown"}`,
-      `Dependencies: ${(module.dependencies ?? []).join(", ") || "none"}`,
+      `Dependencies: ${formatDependencyEntries(module.dependencies)}`,
+      `Integration: ${formatDependencyEntries(module.integration)}`,
       `Required repositories: ${(module.requiresRepositories ?? []).join(", ") || "none"}`,
       `Page to write: ${targetPage(module)}`,
       module.installed
@@ -1135,7 +1151,9 @@
           <dt>Backend version</dt>
           <dd>{selected.backendVersion ?? "unknown"}</dd>
           <dt>Dependencies</dt>
-          <dd>{(selected.dependencies ?? []).join(", ") || "none"}</dd>
+          <dd>{formatDependencyEntries(selected.dependencies)}</dd>
+          <dt>Integration</dt>
+          <dd>{formatDependencyEntries(selected.integration)}</dd>
           <dt>Required repositories</dt>
           <dd>{(selected.requiresRepositories ?? []).join(", ") || "none"}</dd>
           <dt>Source repository</dt>
