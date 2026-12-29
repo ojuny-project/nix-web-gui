@@ -2,7 +2,9 @@
 
 Every `WidgetKind` in the engine is emitted as a kebab-case `widget` string on a
 control descriptor. The web page picks a renderer from that string in
-`/home/den/repos/ojuny-future-repos/nix-web-gui/frontend/packages/ui/src/lib/components/Control.svelte`.
+`/home/den/repos/ojuny-future-repos/nix-web-gui/frontend/packages/ui/src/lib/components/Control.svelte`
+and the shared dispatch component
+`/home/den/repos/ojuny-future-repos/nix-web-gui/frontend/packages/ui/src/lib/components/ControlInput.svelte`.
 
 ## How the renderer is chosen
 
@@ -25,7 +27,11 @@ control descriptor. The web page picks a renderer from that string in
   accepts both the kebab-case and the concatenated spellings. The descriptor
   names and the parser inputs are now symmetric for every kind.
 
-Dispatch order in `Control.svelte`:
+`Control.svelte` keeps the `Field` wrapper and the `server-modules` branch
+(including the frozen `ojuny.servermodules` binding while the pinned metadata
+dependency predates the widget kind). Every other widget is dispatched by
+`ControlInput.svelte`, which both the settings pages and the read-only server
+module previews use:
 
 1. `switch`
 2. `radio`
@@ -37,10 +43,8 @@ Dispatch order in `Control.svelte`:
 8. `color`
 9. minimal build notice for an Ojuny kind
 10. `table-attrset` or `table-list` with at least one declared column
-11. `server-modules`, including the frozen `ojuny.servermodules` binding while
-    the pinned metadata dependency predates the widget kind
-12. the `rawWidgets` set, rendered as a textarea
-13. everything else, rendered as a single-line text input
+11. the `rawWidgets` set, rendered as a textarea
+12. everything else, rendered as a single-line text input
 
 `rawWidgets` contains `raw`, `submodule`, `horizontal-submodule`, `table-attrset`,
 `table-list`, `keybinds`, `monitors`, `users`, `secureboot`, `menu`, `plugins`,
@@ -86,7 +90,7 @@ Dispatch order in `Control.svelte`:
 | `Docker` | `docker` | Row cards with configurable container field names; empty container fields are hidden and add, remove, and rename work |
 | `Mounts` | `mounts` | `MountsPanel.svelte` and `MountDialog.svelte`: the four-column mount table with Migrate, Edit and Remove, the add row with a non-mounted partition dropdown, `/mnt/<drive>` default, Add mount and Automount all, Add tmpfs and Add bind mount, and the Unpartitioned drives tree with Modify; `mounts.save` rewrites the whole literal and rejects protected or duplicate mountpoints |
 | `SecureBoot` | `secureboot` / `secure-boot` | `SecureBootFlow.svelte` with the full staged wizard, reauthentication, and streamed rebuild output |
-| `ServerModules` | `server-modules` | `ServerModules.svelte` with the configuration, catalogue, preview and installed-page regions |
+| `ServerModules` | `server-modules` | `ServerModules.svelte` with installed modules, available modules with the side-by-side module preview, and configuration regions |
 | `Raw` | `raw` | `Textarea.svelte` |
 
 There is no `Icon` widget kind. `icon` and `image` exist only as table column
@@ -150,35 +154,50 @@ install, ensure, reinstall and remove actions. The frozen configuration shape is
 `duplicatePolicy`; edited values are staged through the normal settings edit
 path, not written from the widget.
 
-The panel has four regions:
+The panel has three top-level regions in this order:
 
+- **Installed modules** reads `modules/00-modules/` through `servermodules.list`.
+  Each row shows the resolved page name, source repository, source revision,
+  backend version, file path, and the state from `servermodules.check` (`current`,
+  `stale`, `disabled source`, `orphaned` or `policy drift`). Reinstall and
+  Remove require an inline confirmation. Remove is disabled while the page
+  enable assignment is true. A page without a single enable assignment uses the
+  confirmed `Force remove` path, which passes `--force`.
+- **Available modules** calls `servermodules.list`, groups the resolved modules
+  by repository, and filters by name, ID and kind. It shows name, resolved ID,
+  version, backend version, kind, reusable flag, installed state, availability
+  and the unavailable reason. The Install or Ensure action is disabled for an
+  unavailable module. The filter and list stay in the left column while the
+  selected module's **Preview** pane sits to their right in a two-column layout
+  that stacks on narrow widths. Preview calls `servermodules.show` and
+  `servermodules.render`. It shows metadata, dependencies, required
+  repositories, backend version, source repository, locked revision and page
+  path. A service or reusable module has Source, Generated and Rendered tabs:
+  Source shows the page source, Generated shows the raw generated Nix text, and
+  Rendered renders the read-only `controls` from the `servermodules.render`
+  response through `ServerModulePreview.svelte` using `Field` and
+  `ControlInput.svelte` with the same labels, descriptions, groups and widget
+  choices as the settings pages. A meta-module has one `Source · member`,
+  `Generated · member` and `Rendered · member` tab per member, using the
+  `controls` on each `pages` item. When controls are absent or empty, Rendered
+  shows a fallback message. A reusable module needs an instance before it
+  renders or installs.
 - **Configuration** reads the manifest repository rows and overlays the staged
   `ojuny.servermodules` value. A repository that is absent from the built
   manifest is shown with a rebuild note. A declared URL that differs from the
   locked URL shows a warning. A configuration attrset that cannot be parsed
   falls back to a raw editor so an edit is never dropped.
-- **Available modules** calls `servermodules.list`, groups the resolved modules
-  by repository, and filters by name, ID and kind. It shows name, resolved ID,
-  version, backend version, kind, reusable flag, installed state, availability
-  and the unavailable reason. The Install or Ensure action is disabled for an
-  unavailable module.
-- **Preview** calls `servermodules.show` and `servermodules.render`. It shows
-  metadata, dependencies, required repositories, backend version, source
-  repository, locked revision and page path. A service or reusable module has a
-  Source and a Rendered tab. A meta-module has one Source tab and one Rendered
-  tab per member. A reusable module needs an instance before it renders or
-  installs.
-- **Installed pages** reads `modules/00-modules/` through `servermodules.list`. Each
-  row shows the resolved page name, source repository, source revision, backend
-  version, file path, and the state from `servermodules.check` (`current`,
-  `stale`, `disabled source`, `orphaned` or `policy drift`). Reinstall and
-  Remove require an inline confirmation. Remove is disabled while the page
-  enable assignment is true. A page without a single enable assignment uses the
-  confirmed `Force remove` path, which passes `--force`.
+
+The `ServerModules` regions keep stable attributes: `data-region="installed"`,
+`data-region="catalogue"`, `data-region="preview"` and
+`data-region="configuration"`.
 
 The panel uses these RPC methods: `servermodules.list`, `servermodules.show`,
 `servermodules.render`, `servermodules.install`, `servermodules.ensure`,
 `servermodules.reinstall`, `servermodules.remove` and `servermodules.check`.
+`servermodules.render` keeps the generated page text in `content` (or on each
+`pages` entry) and returns read-only preview descriptors in top-level `controls`
+for a single module and in `controls` on each `pages` item for a meta-module.
 All of them run in the signed-in account's session worker. The worker builds an
 argument vector and never a shell string. The panel never runs the CLI in the
 root parent and never writes a page or Nix file itself.
@@ -193,7 +212,7 @@ widget commit.
 
 Error states are separate:
 
-- a missing CLI keeps the configuration and installed pages visible, shows a
+- a missing CLI keeps the configuration and installed modules visible, shows a
   warning banner naming the command and the `ojuny-server-modules` package, and
   disables every action;
 - a non-zero exit shows the CLI message unchanged in an error banner;

@@ -187,7 +187,7 @@ account's worker and reads that account's file instead.
 | `secureboot.reboot` | implemented |
 | `servermodules.list` | implemented; returns the catalogue with installed pages |
 | `servermodules.show` | implemented; returns the module record and page source |
-| `servermodules.render` | implemented; returns the rendered page content |
+| `servermodules.render` | implemented; returns the rendered page content and read-only preview controls |
 | `servermodules.install` | implemented; runs in the session worker |
 | `servermodules.ensure` | implemented; runs in the session worker |
 | `servermodules.reinstall` | implemented; runs in the session worker |
@@ -1451,9 +1451,11 @@ manifest and fixture command.
 
 Runs `server-modules list --json`. The result is the CLI list object plus
 `available`, `command`, `manifestPath` and `installedPages`. `installedPages` is
-read from `modules/00-modules/` in the open flake. It carries `file`, `path`, `name`,
-`repo`, `input`, `id`, `rev`, `backendVersion`, `enableState`, `enabled`,
-`requireForce` and `module`.
+read from `modules/00-modules/` in the open flake. Only `.nix` files with a
+`# @server-module` provenance header are listed; other files in that directory,
+such as `00-page.nix`, are ignored and are not offered for removal. Each entry
+carries `file`, `path`, `name`, `repo`, `input`, `id`, `rev`,
+`backendVersion`, `enableState`, `enabled`, `requireForce` and `module`.
 
 When the CLI is missing, the method still succeeds with `available: false`, an
 `error` object with `kind: "missingCli"`, and the installed pages. The widget
@@ -1501,10 +1503,49 @@ rendered page.
 
 ### `servermodules.render`
 
-Runs `server-modules render <repo>:<id> [--instance <name>] --json`. The result
-is `{ "content": "..." }` for a service or reusable module, or
-`{ "module": "...", "pages": [{ "member": "...", "content": "..." }] }` for a
-meta-module. A reusable module requires `instance`.
+Runs `server-modules render <repo>:<id> [--instance <name>] --json`. For a
+service or reusable module the result keeps `content` and adds a top-level
+`controls` array:
+
+```json
+{
+  "content": "# @server-module ...\n...",
+  "controls": [
+    {
+      "path": "config.ojuny.nextcloud.enable",
+      "file": "ojuny-server-modules:nextcloud",
+      "value": "false",
+      "label": "Enable nextcloud",
+      "widget": "switch",
+      "readonly": true,
+      "..."
+    }
+  ]
+}
+```
+
+For a meta-module the result keeps `pages` and adds a `controls` array to each
+page object:
+
+```json
+{
+  "module": "media",
+  "pages": [
+    {
+      "member": "ojuny-server-modules:media-stack",
+      "content": "...",
+      "controls": [ { "...": "..." } ]
+    }
+  ]
+}
+```
+
+The server scans the generated page text in memory with the `nix-settings-gui`
+scanner; it does not write temporary files or modify the flake or session
+caches. Each control has the same descriptor shape as a `page.describe` control
+and includes its rendered `value`, with `readonly: true`. Controls are preview
+data only; edits still go through the normal settings workflow. A reusable
+module requires `instance`.
 
 ### `servermodules.install`
 

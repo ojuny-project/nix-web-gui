@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import ServerModulePreview from "./ServerModulePreview.svelte";
+  import type { PreviewControl, RenderResult } from "../types";
 
   type ParsedValue = string | number | boolean | ParsedSet;
   type ParsedSet = { [key: string]: ParsedValue };
@@ -111,16 +113,6 @@
     repository?: CatalogueRepository | null;
   };
 
-  type RenderPage = {
-    member: string;
-    content: string;
-  };
-
-  type RenderResult = {
-    content?: string;
-    pages?: RenderPage[];
-  };
-
   type PendingAction = {
     action: "install" | "ensure" | "reinstall" | "remove";
     ref: string;
@@ -133,7 +125,9 @@
 
   type Tab = {
     label: string;
-    content: string;
+    kind: "source" | "generated" | "rendered";
+    content?: string;
+    controls?: PreviewControl[] | null;
   };
 
   export let id: string;
@@ -414,37 +408,56 @@
     if (module.kind === "meta") {
       const sources = shown?.memberSources ?? [];
       const pages = rendered?.pages ?? [];
-      const sourceTabs = sources.map((source) => ({
-        label: `Source · ${source.member}`,
-        content: source.source ?? "The member page source is unavailable.",
-      }));
-      if (!sourceTabs.length) {
-        for (const page of pages) {
-          sourceTabs.push({
-            label: `Source · ${page.member}`,
-            content: "The member page source is unavailable.",
+      const members: string[] = [];
+      const remember = (member: string | null | undefined) => {
+        if (member && !members.includes(member)) members.push(member);
+      };
+      for (const source of sources) remember(source.member);
+      for (const page of pages) remember(page.member);
+      const tabs: Tab[] = [];
+      for (const member of members) {
+        const source = sources.find((entry) => entry.member === member);
+        const page = pages.find((entry) => entry.member === member);
+        tabs.push({
+          label: `Source · ${member}`,
+          kind: "source",
+          content: source?.source ?? "The member page source is unavailable.",
+        });
+        if (page) {
+          tabs.push({
+            label: `Generated · ${member}`,
+            kind: "generated",
+            content: page.content,
+          });
+          tabs.push({
+            label: `Rendered · ${member}`,
+            kind: "rendered",
+            controls: page.controls ?? null,
           });
         }
       }
-      return [
-        ...sourceTabs,
-        ...pages.map((page) => ({
-          label: `Rendered · ${page.member}`,
-          content: page.content,
-        })),
-      ];
+      return tabs;
     }
     const tabs: Tab[] = [
       {
         label: "Source",
+        kind: "source",
         content: shown?.source ?? "The page source is unavailable.",
       },
     ];
     if (!module.reusable || instancePattern.test(instance.trim())) {
-      tabs.push({
-        label: "Rendered",
-        content: rendered?.content ?? "The rendered page is unavailable.",
-      });
+      tabs.push(
+        {
+          label: "Generated",
+          kind: "generated",
+          content: rendered?.content ?? "The generated page is unavailable.",
+        },
+        {
+          label: "Rendered",
+          kind: "rendered",
+          controls: rendered?.controls ?? null,
+        },
+      );
     }
     return tabs;
   }
@@ -911,6 +924,189 @@
     </div>
   {/if}
 
+  <section class="region" data-region="installed">
+    <h3>Installed modules</h3>
+    {#if !(catalogue.installedPages ?? []).length}
+      <p class="muted">No page is installed.</p>
+    {/if}
+    {#each catalogue.installedPages ?? [] as page (page.path)}
+      <div class="installed-row" data-installed={page.file}>
+        <div class="installed-heading">
+          <strong>{page.name}</strong>
+          <span class="state" data-state={pageState(page, checkReports)}>
+            {pageState(page, checkReports)}
+          </span>
+        </div>
+        <dl class="installed-details">
+          <dt>Source repository</dt>
+          <dd>{page.repo ?? "unknown"}</dd>
+          <dt>Source revision</dt>
+          <dd>{page.rev ?? "unknown"}</dd>
+          <dt>Backend version</dt>
+          <dd>{page.backendVersion ?? "unknown"}</dd>
+          <dt>File</dt>
+          <dd>{page.file}</dd>
+        </dl>
+        <div class="installed-actions">
+          <button
+            type="button"
+            class="small"
+            disabled={!canAct}
+            onclick={() => requestReinstall(page)}
+          >
+            Reinstall
+          </button>
+          <button
+            type="button"
+            class="small danger"
+            disabled={!canAct || page.enabled === true}
+            title={page.enabled === true
+              ? "Disable the enable assignment and rebuild before removal."
+              : undefined}
+            onclick={() => requestRemove(page)}
+          >
+            {page.requireForce && page.enabled !== true ? "Force remove" : "Remove"}
+          </button>
+        </div>
+      </div>
+    {/each}
+  </section>
+
+  <div class="module-browser">
+    <section class="region" data-region="catalogue">
+      <h3>Available modules</h3>
+      <label class="search">
+        <span>Filter</span>
+        <input type="search" bind:value={filter} placeholder="Name, ID or kind" />
+      </label>
+      {#if !available}
+        <p class="muted">The catalogue is unavailable while the CLI is missing.</p>
+      {:else if !groupedModules.length}
+        <p class="muted">No module matches the filter.</p>
+      {/if}
+      {#each groupedModules as group (group.repo)}
+        <div class="module-group" data-module-repo={group.repo}>
+          <h4>{group.repo}</h4>
+          {#each group.modules as module (`${module.repo}:${module.id}`)}
+            <div
+              class="module-row"
+              class:selected={selected?.repo === module.repo &&
+                selected?.id === module.id}
+              data-module={`${module.repo}:${module.id}`}
+            >
+              <button
+                type="button"
+                class="module-select"
+                onclick={() => selectModule(module)}
+              >
+                <span class="module-name">{module.name}</span>
+                <span class="module-meta">
+                  {module.resolvedId ?? module.id} · v{module.version ?? "?"} ·
+                  backend {module.backendVersion ?? "?"} · {module.kind}
+                  {#if module.reusable}· reusable{/if}
+                  {#if module.installed}· installed{/if}
+                </span>
+                {#if module.available === false}
+                  <span class="warning-text">{module.reason ?? "Unavailable"}</span>
+                {/if}
+              </button>
+              <button
+                type="button"
+                class="small"
+                disabled={!canAct ||
+                  module.available === false ||
+                  (module.reusable === true && !instanceValid)}
+                onclick={() => requestInstall(module)}
+              >
+                {module.kind === "meta" ? "Ensure" : "Install"}
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/each}
+    </section>
+
+    <section class="region" data-region="preview">
+      <h3>Preview</h3>
+      {#if !selected}
+        <p class="muted">Select a module to preview it.</p>
+      {:else}
+        <div class="preview-heading">
+          <div>
+            <h4>{selected.name}</h4>
+            <p class="muted">{selected.repo}:{selected.id}</p>
+          </div>
+          {#if selected.reusable}
+            <label class="select instance">
+              <span>Instance</span>
+              <input
+                type="text"
+                bind:value={instance}
+                placeholder="instance"
+                {disabled}
+                onchange={() => void loadPreview()}
+              />
+            </label>
+          {/if}
+        </div>
+
+        <dl class="preview-metadata">
+          <dt>Description</dt>
+          <dd>{selected.description ?? "none"}</dd>
+          <dt>Version</dt>
+          <dd>{selected.version ?? "unknown"}</dd>
+          <dt>Backend version</dt>
+          <dd>{selected.backendVersion ?? "unknown"}</dd>
+          <dt>Dependencies</dt>
+          <dd>{(selected.dependencies ?? []).join(", ") || "none"}</dd>
+          <dt>Required repositories</dt>
+          <dd>{(selected.requiresRepositories ?? []).join(", ") || "none"}</dd>
+          <dt>Source repository</dt>
+          <dd>{selected.repo}</dd>
+          <dt>Locked revision</dt>
+          <dd>{selectedRepository?.rev ?? selected.rev ?? "unknown"}</dd>
+          <dt>Page path</dt>
+          <dd>{selected.page ?? (selected.kind === "meta" ? "meta-module" : "unknown")}</dd>
+        </dl>
+
+        {#if selected.reusable && !instanceValid}
+          <p class="warning-text">A reusable module needs an instance name before it can render or install.</p>
+        {/if}
+        {#if previewLoading}
+          <p class="muted">Reading the preview.</p>
+        {/if}
+        {#if previewError}
+          <div class="banner error" role="alert">
+            <span>{previewError}</span>
+          </div>
+        {/if}
+
+        {#if tabs.length}
+          <div class="preview-tabs" role="tablist">
+            {#each tabs as tab, index (tab.label)}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === index}
+                class:active={activeTab === index}
+                onclick={() => (activeTab = index)}
+              >
+                {tab.label}
+              </button>
+            {/each}
+          </div>
+          {#if tabs[activeTab]?.kind === "rendered"}
+            <div class="preview-rendered" data-tab="rendered">
+              <ServerModulePreview controls={tabs[activeTab]?.controls} />
+            </div>
+          {:else}
+            <pre class="preview-content" data-tab={tabs[activeTab]?.kind}>{tabs[activeTab]?.content ?? ""}</pre>
+          {/if}
+        {/if}
+      {/if}
+    </section>
+  </div>
+
   <section class="region" data-region="configuration">
     <h3>Configuration</h3>
     {#if configError}
@@ -1009,181 +1205,6 @@
     {/if}
   </section>
 
-  <section class="region" data-region="catalogue">
-    <h3>Available modules</h3>
-    <label class="search">
-      <span>Filter</span>
-      <input type="search" bind:value={filter} placeholder="Name, ID or kind" />
-    </label>
-    {#if !available}
-      <p class="muted">The catalogue is unavailable while the CLI is missing.</p>
-    {:else if !groupedModules.length}
-      <p class="muted">No module matches the filter.</p>
-    {/if}
-    {#each groupedModules as group (group.repo)}
-      <div class="module-group" data-module-repo={group.repo}>
-        <h4>{group.repo}</h4>
-        {#each group.modules as module (`${module.repo}:${module.id}`)}
-          <div
-            class="module-row"
-            class:selected={selected?.repo === module.repo &&
-              selected?.id === module.id}
-            data-module={`${module.repo}:${module.id}`}
-          >
-            <button
-              type="button"
-              class="module-select"
-              onclick={() => selectModule(module)}
-            >
-              <span class="module-name">{module.name}</span>
-              <span class="module-meta">
-                {module.resolvedId ?? module.id} · v{module.version ?? "?"} ·
-                backend {module.backendVersion ?? "?"} · {module.kind}
-                {#if module.reusable}· reusable{/if}
-                {#if module.installed}· installed{/if}
-              </span>
-              {#if module.available === false}
-                <span class="warning-text">{module.reason ?? "Unavailable"}</span>
-              {/if}
-            </button>
-            <button
-              type="button"
-              class="small"
-              disabled={!canAct ||
-                module.available === false ||
-                (module.reusable === true && !instanceValid)}
-              onclick={() => requestInstall(module)}
-            >
-              {module.kind === "meta" ? "Ensure" : "Install"}
-            </button>
-          </div>
-        {/each}
-      </div>
-    {/each}
-  </section>
-
-  <section class="region" data-region="preview">
-    <h3>Preview</h3>
-    {#if !selected}
-      <p class="muted">Select a module to preview it.</p>
-    {:else}
-      <div class="preview-heading">
-        <div>
-          <h4>{selected.name}</h4>
-          <p class="muted">{selected.repo}:{selected.id}</p>
-        </div>
-        {#if selected.reusable}
-          <label class="select instance">
-            <span>Instance</span>
-            <input
-              type="text"
-              bind:value={instance}
-              placeholder="instance"
-              {disabled}
-              onchange={() => void loadPreview()}
-            />
-          </label>
-        {/if}
-      </div>
-
-      <dl class="preview-metadata">
-        <dt>Description</dt>
-        <dd>{selected.description ?? "none"}</dd>
-        <dt>Version</dt>
-        <dd>{selected.version ?? "unknown"}</dd>
-        <dt>Backend version</dt>
-        <dd>{selected.backendVersion ?? "unknown"}</dd>
-        <dt>Dependencies</dt>
-        <dd>{(selected.dependencies ?? []).join(", ") || "none"}</dd>
-        <dt>Required repositories</dt>
-        <dd>{(selected.requiresRepositories ?? []).join(", ") || "none"}</dd>
-        <dt>Source repository</dt>
-        <dd>{selected.repo}</dd>
-        <dt>Locked revision</dt>
-        <dd>{selectedRepository?.rev ?? selected.rev ?? "unknown"}</dd>
-        <dt>Page path</dt>
-        <dd>{selected.page ?? (selected.kind === "meta" ? "meta-module" : "unknown")}</dd>
-      </dl>
-
-      {#if selected.reusable && !instanceValid}
-        <p class="warning-text">A reusable module needs an instance name before it can render or install.</p>
-      {/if}
-      {#if previewLoading}
-        <p class="muted">Reading the preview.</p>
-      {/if}
-      {#if previewError}
-        <div class="banner error" role="alert">
-          <span>{previewError}</span>
-        </div>
-      {/if}
-
-      {#if tabs.length}
-        <div class="preview-tabs" role="tablist">
-          {#each tabs as tab, index (tab.label)}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === index}
-              class:active={activeTab === index}
-              onclick={() => (activeTab = index)}
-            >
-              {tab.label}
-            </button>
-          {/each}
-        </div>
-        <pre class="preview-content">{tabs[activeTab]?.content ?? ""}</pre>
-      {/if}
-    {/if}
-  </section>
-
-  <section class="region" data-region="installed">
-    <h3>Installed pages</h3>
-    {#if !(catalogue.installedPages ?? []).length}
-      <p class="muted">No page is installed.</p>
-    {/if}
-    {#each catalogue.installedPages ?? [] as page (page.path)}
-      <div class="installed-row" data-installed={page.file}>
-        <div class="installed-heading">
-          <strong>{page.name}</strong>
-          <span class="state" data-state={pageState(page, checkReports)}>
-            {pageState(page, checkReports)}
-          </span>
-        </div>
-        <dl class="installed-details">
-          <dt>Source repository</dt>
-          <dd>{page.repo ?? "unknown"}</dd>
-          <dt>Source revision</dt>
-          <dd>{page.rev ?? "unknown"}</dd>
-          <dt>Backend version</dt>
-          <dd>{page.backendVersion ?? "unknown"}</dd>
-          <dt>File</dt>
-          <dd>{page.file}</dd>
-        </dl>
-        <div class="installed-actions">
-          <button
-            type="button"
-            class="small"
-            disabled={!canAct}
-            onclick={() => requestReinstall(page)}
-          >
-            Reinstall
-          </button>
-          <button
-            type="button"
-            class="small danger"
-            disabled={!canAct || page.enabled === true}
-            title={page.enabled === true
-              ? "Disable the enable assignment and rebuild before removal."
-              : undefined}
-            onclick={() => requestRemove(page)}
-          >
-            {page.requireForce && page.enabled !== true ? "Force remove" : "Remove"}
-          </button>
-        </div>
-      </div>
-    {/each}
-  </section>
-
   {#if pending}
     <section class="confirm-panel" data-region="confirm">
       <h4>{pending.title}</h4>
@@ -1225,7 +1246,21 @@
     gap: 1rem;
   }
 
+  .module-browser {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .module-browser {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   .region {
+    min-width: 0;
     border: 1px solid var(--border, #3b4252);
     border-radius: 8px;
     padding: 0.75rem;
@@ -1390,6 +1425,11 @@
   .preview-tabs button.active {
     border-bottom-color: #88c0d0;
     font-weight: 600;
+  }
+
+  .preview-rendered {
+    display: grid;
+    gap: 0.5rem;
   }
 
   .preview-content {

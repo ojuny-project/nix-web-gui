@@ -124,11 +124,15 @@ if (!(await waitFor('document.body.innerText.includes("Server modules") && !docu
 }
 
 const body = await evaluate('document.body.innerText');
-for (const text of ['Server modules', 'Configuration', 'Available modules', 'Preview', 'Installed pages']) {
+for (const text of ['Server modules', 'Installed modules', 'Available modules', 'Preview', 'Configuration']) {
   if (!body.includes(text)) {
     console.error(body.slice(0, 2000));
     throw new Error(`missing panel region: ${text}`);
   }
+}
+const regionOrder = ['Installed modules', 'Available modules', 'Configuration'].map((text) => body.indexOf(text));
+if (!(regionOrder[0] < regionOrder[1] && regionOrder[1] < regionOrder[2])) {
+  throw new Error(`the panel regions are out of order: ${JSON.stringify(regionOrder)}`);
 }
 
 if (!(await waitFor(`Boolean(document.querySelector('[data-repository="acme-modules"]')) && document.querySelectorAll('[data-module]').length > 0`))) {
@@ -172,26 +176,81 @@ for (const text of ['Cloud storage', 'Backend version', 'Source repository', 'ab
     throw new Error(`the preview is missing ${text}: ${nextcloudPreview.text}`);
   }
 }
-if (!nextcloudPreview.tabs.includes('Source') || !nextcloudPreview.tabs.includes('Rendered')) {
-  throw new Error(`service preview tabs are incomplete: ${JSON.stringify(nextcloudPreview.tabs)}`);
+for (const label of ['Source', 'Generated', 'Rendered']) {
+  if (!nextcloudPreview.tabs.includes(label)) {
+    throw new Error(`service preview tabs are incomplete: ${JSON.stringify(nextcloudPreview.tabs)}`);
+  }
+}
+if (nextcloudPreview.tabs.indexOf('Source') > nextcloudPreview.tabs.indexOf('Generated')
+  || nextcloudPreview.tabs.indexOf('Generated') > nextcloudPreview.tabs.indexOf('Rendered')) {
+  throw new Error(`service preview tabs are out of order: ${JSON.stringify(nextcloudPreview.tabs)}`);
+}
+await click('[data-region="preview"] [role="tab"]', 'Generated');
+await settle(300);
+const generatedContent = await evaluate('document.querySelector(".preview-content")?.textContent ?? ""');
+if (!generatedContent.includes('server-nextcloud')) {
+  throw new Error('the generated page tab did not show the generated Nix text');
 }
 await click('[data-region="preview"] [role="tab"]', 'Rendered');
 await settle(300);
-const renderedContent = await evaluate('document.querySelector(".preview-content")?.textContent ?? ""');
-if (!renderedContent.includes('server-nextcloud')) {
-  throw new Error('the rendered page tab did not show the rendered page');
+const renderedPreview = await evaluate(`(() => {
+  const root = document.querySelector('[data-region="preview"] [data-tab="rendered"]');
+  if (!root) return { missing: true };
+  const preview = root.querySelector('.server-module-preview');
+  const inputs = [...root.querySelectorAll('input, select, textarea')];
+  return {
+    missing: false,
+    preview: Boolean(preview),
+    controls: [...root.querySelectorAll('[data-control-path]')].map((control) => ({
+      path: control.getAttribute('data-control-path'),
+      widget: control.getAttribute('data-widget'),
+    })),
+    text: root.textContent ?? '',
+    readOnly: inputs.every((input) => input.disabled),
+  };
+})()`);
+if (renderedPreview.missing || !renderedPreview.preview) {
+  throw new Error('the rendered tab did not render the control preview');
+}
+if (!renderedPreview.controls.length) {
+  throw new Error(`the rendered tab did not render any controls: ${renderedPreview.text}`);
+}
+if (!renderedPreview.controls.some((control) => control.widget === 'switch')) {
+  throw new Error(`the rendered tab did not use the switch widget: ${JSON.stringify(renderedPreview.controls)}`);
+}
+if (!renderedPreview.text.includes('Enable nextcloud') || !renderedPreview.text.includes('Service')) {
+  throw new Error(`the rendered tab did not show the control label and group: ${renderedPreview.text}`);
+}
+if (!renderedPreview.readOnly) {
+  throw new Error('the rendered preview controls are not read-only');
 }
 
 await click('[data-module="ojuny-server-modules:media"] .module-select');
 await settle(1000);
 const metaTabs = await evaluate('[...document.querySelectorAll(\'[data-region="preview"] [role="tab"]\')].map((tab) => tab.textContent.trim())');
 for (const member of ['media-stack', 'media-movies']) {
-  if (!metaTabs.some((tab) => tab.includes(`Source · ojuny-server-modules:${member}`))) {
-    throw new Error(`the meta source tab is missing for ${member}: ${JSON.stringify(metaTabs)}`);
+  for (const prefix of ['Source', 'Generated', 'Rendered']) {
+    if (!metaTabs.some((tab) => tab.includes(`${prefix} · ojuny-server-modules:${member}`))) {
+      throw new Error(`the meta ${prefix.toLowerCase()} tab is missing for ${member}: ${JSON.stringify(metaTabs)}`);
+    }
   }
-  if (!metaTabs.some((tab) => tab.includes(`Rendered · ojuny-server-modules:${member}`))) {
-    throw new Error(`the meta rendered tab is missing for ${member}: ${JSON.stringify(metaTabs)}`);
-  }
+}
+await click('[data-region="preview"] [role="tab"]', 'Rendered · ojuny-server-modules:media-stack');
+await settle(300);
+const metaRendered = await evaluate(`(() => {
+  const root = document.querySelector('[data-region="preview"] [data-tab="rendered"]');
+  const inputs = [...(root?.querySelectorAll('input, select, textarea') ?? [])];
+  return {
+    text: root?.textContent ?? '',
+    controls: root?.querySelectorAll('[data-control-path]').length ?? 0,
+    readOnly: inputs.every((input) => input.disabled),
+  };
+})()`);
+if (metaRendered.controls < 1 || !metaRendered.text.includes('Enable media-stack')) {
+  throw new Error(`the meta rendered tab did not render its member controls: ${metaRendered.text}`);
+}
+if (!metaRendered.readOnly) {
+  throw new Error('the meta rendered preview controls are not read-only');
 }
 
 await click('[data-module="ojuny-server-modules:nginx"] .module-select');

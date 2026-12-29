@@ -95,7 +95,7 @@ if (!(await waitFor('document.body.innerText.includes("Server modules") && !docu
 }
 
 const body = await evaluate('document.body.innerText');
-for (const text of ['Server modules', 'Configuration', 'Installed pages']) {
+for (const text of ['Server modules', 'Installed modules', 'Available modules', 'Configuration']) {
   if (!body.includes(text)) {
     console.error(body.slice(0, 2000));
     throw new Error(`missing panel region without the CLI: ${text}`);

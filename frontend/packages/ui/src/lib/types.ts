@@ -98,3 +98,20 @@ export type TableDescriptor = {
 
 export type ControlValue = unknown;
 export type ChangeHandler = (path: string, value: ControlValue) => void;
+
+export type PreviewControl = ControlDescriptor & {
+  value?: ControlValue;
+  list?: unknown;
+};
+
+export type RenderPage = {
+  member: string;
+  content: string;
+  controls?: PreviewControl[] | null;
+};
+
+export type RenderResult = {
+  content?: string;
+  controls?: PreviewControl[] | null;
+  pages?: RenderPage[];
+};

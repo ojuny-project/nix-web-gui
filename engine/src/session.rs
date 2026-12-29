@@ -17,6 +17,8 @@ pub struct SettingsSession {
     child_records: HashMap<String, Record>,
     /// Size and modification time of every scanned file when it was read.
     file_fingerprints: HashMap<String, String>,
+    /// Force every descriptor to be readonly, used by generated previews.
+    force_readonly: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +45,7 @@ impl SettingsSession {
             descriptors: HashMap::new(),
             child_records: HashMap::new(),
             file_fingerprints,
+            force_readonly: false,
         })
     }
 
@@ -191,6 +194,39 @@ impl SettingsSession {
         self.describe_page_inner(file, None)
     }
 
+    /// Scan generated page text in memory and describe its controls as
+    /// read-only. Uses a throwaway session so the caller's descriptor and child
+    /// caches stay untouched.
+    pub fn describe_content_readonly(root: &str, file: &str, content: &str) -> Vec<Value> {
+        let scan = scan::scan_file(std::path::Path::new(file), content);
+        let menu = nix_settings_gui::model::MenuModel {
+            file: scan.file,
+            spec: scan.spec,
+            records: scan.records,
+            snippets: scan.snippets,
+            inserts: scan.inserts,
+            widget_presets: scan.widget_presets,
+            origins: scan.origins,
+            has_menu: scan.has_menu,
+        };
+        let file = menu.file.clone();
+        let mut session = Self {
+            root: root.to_string(),
+            scanned: scan::ScanResult {
+                menus: vec![menu],
+                ..Default::default()
+            },
+            staged: HashMap::new(),
+            target: None,
+            target_checked: true,
+            descriptors: HashMap::new(),
+            child_records: HashMap::new(),
+            file_fingerprints: HashMap::new(),
+            force_readonly: true,
+        };
+        session.describe_page_inner(&file, None).unwrap_or_default()
+    }
+
     fn describe_page_inner(
         &mut self,
         file: &str,
@@ -280,7 +316,7 @@ impl SettingsSession {
         }
         out["widget"] = json!(crate::render::widget_name(widget));
         out["choices"] = json!(choices);
-        out["readonly"] = json!(record.spec.readonly || read_only);
+        out["readonly"] = json!(record.spec.readonly || read_only || self.force_readonly);
         out["depth"] = json!(depth);
         if out["label"].is_null() {
             if let Some(name) = path.rsplit('.').next() {

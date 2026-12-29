@@ -276,7 +276,34 @@ pub fn render(
 ) -> Result<Value, Failure> {
     let mut arguments = vec!["render".to_string(), reference.to_string()];
     push_instance(&mut arguments, instance);
-    invoke_json(root, options, &arguments)
+    let mut value = invoke_json(root, options, &arguments)?;
+    if let Some(pages) = value.get_mut("pages").and_then(Value::as_array_mut) {
+        for page in pages.iter_mut() {
+            let member = page
+                .get("member")
+                .and_then(Value::as_str)
+                .unwrap_or(reference)
+                .to_string();
+            let content = page
+                .get("content")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            page["controls"] = json!(crate::session::SettingsSession::describe_content_readonly(
+                root, &member, &content
+            ));
+        }
+    } else {
+        let content = value
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        value["controls"] = json!(crate::session::SettingsSession::describe_content_readonly(
+            root, reference, &content
+        ));
+    }
+    Ok(value)
 }
 
 pub fn install(
@@ -490,6 +517,9 @@ pub fn installed_pages(root: &str) -> Vec<Value> {
         .filter_map(|entry| {
             let path = entry.path();
             let text = fs::read_to_string(&path).ok()?;
+            if !has_provenance_header(&text) {
+                return None;
+            }
             Some(page_json(root, &path, &text))
         })
         .collect();
@@ -536,6 +566,11 @@ fn page_json(root: &str, path: &Path, text: &str) -> Value {
             _ => None,
         },
     })
+}
+
+fn has_provenance_header(text: &str) -> bool {
+    text.lines()
+        .any(|line| line.trim_start().starts_with("# @server-module"))
 }
 
 fn provenance_header(text: &str) -> BTreeMap<String, String> {
@@ -623,6 +658,11 @@ mod tests {
             "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=family rev=abcdef12 backendVersion=1\n\n{ inputs, ... }: {\n  ojuny.family.one.enable = false;\n  ojuny.family.two.enable = false;\n}\n",
         )
         .unwrap();
+        fs::write(
+            root.join("modules/00-modules/00-page.nix"),
+            "{ ... }: {\n  ojuny.page.note = \"not a server module\";\n}\n",
+        )
+        .unwrap();
         root
     }
 
@@ -640,6 +680,7 @@ mod tests {
             .any(|repo| repo["name"] == "ojuny-server-modules"));
         let pages = value["installedPages"].as_array().unwrap();
         assert_eq!(pages.len(), 3);
+        assert!(!pages.iter().any(|page| page["name"] == "00-page"));
         let nextcloud = pages.iter().find(|page| page["id"] == "nextcloud").unwrap();
         assert_eq!(nextcloud["enabled"], true);
         assert_eq!(nextcloud["requireForce"], true);
@@ -692,7 +733,69 @@ mod tests {
             None,
         )
         .unwrap();
-        assert_eq!(rendered["pages"].as_array().unwrap().len(), 2);
+        let pages = rendered["pages"].as_array().unwrap();
+        assert_eq!(pages.len(), 2);
+        for page in pages {
+            let controls = page["controls"]
+                .as_array()
+                .unwrap_or_else(|| panic!("missing meta member controls: {page}"));
+            assert_eq!(controls.len(), 1, "{page}");
+            assert_eq!(controls[0]["readonly"], true);
+            assert_eq!(controls[0]["value"], "false");
+            assert_eq!(controls[0]["widget"], "switch");
+            assert_eq!(controls[0]["file"], page["member"]);
+            assert!(controls[0]["path"]
+                .as_str()
+                .unwrap()
+                .ends_with(".enable"));
+        }
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn render_previews_read_only_controls_for_services_and_reusable_instances() {
+        let root = root("render-controls");
+        let options = fixture_options();
+
+        let nextcloud = render(
+            root.to_str().unwrap(),
+            &options,
+            "ojuny-server-modules:nextcloud",
+            None,
+        )
+        .unwrap();
+        assert!(nextcloud["content"]
+            .as_str()
+            .unwrap()
+            .contains("server-nextcloud"));
+        let controls = nextcloud["controls"].as_array().unwrap();
+        assert_eq!(controls.len(), 1, "{nextcloud}");
+        assert_eq!(controls[0]["readonly"], true);
+        assert_eq!(controls[0]["value"], "false");
+        assert_eq!(controls[0]["widget"], "switch");
+        assert_eq!(controls[0]["file"], "ojuny-server-modules:nextcloud");
+        assert!(controls[0]["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("ojuny.nextcloud.enable"));
+
+        let nginx = render(
+            root.to_str().unwrap(),
+            &options,
+            "ojuny-server-modules:nginx",
+            Some("docs"),
+        )
+        .unwrap();
+        let controls = nginx["controls"].as_array().unwrap();
+        assert_eq!(controls.len(), 1, "{nginx}");
+        assert_eq!(controls[0]["readonly"], true);
+        assert_eq!(controls[0]["value"], "false");
+        assert_eq!(controls[0]["widget"], "switch");
+        assert_eq!(controls[0]["file"], "ojuny-server-modules:nginx");
+        assert!(controls[0]["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("ojuny.nginx.enable"));
         let _ = fs::remove_dir_all(root);
     }
 

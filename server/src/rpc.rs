@@ -1268,6 +1268,10 @@ mod tests {
                     "modules/00-modules/server-miniflux.nix",
                     "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=miniflux rev=abcdef12 backendVersion=2\n\n{ inputs, ... }: {\n  ojuny.miniflux.enable = false;\n}\n",
                 ),
+                (
+                    "modules/00-modules/00-page.nix",
+                    "{ ... }: {\n  ojuny.page.note = \"not a server module\";\n}\n",
+                ),
             ],
         )
     }
@@ -1282,10 +1286,9 @@ mod tests {
         assert!(list.get("error").is_none(), "{list}");
         assert_eq!(list["result"]["available"], true);
         assert!(list["result"]["modules"].as_array().unwrap().len() >= 6);
-        assert_eq!(
-            list["result"]["installedPages"].as_array().unwrap().len(),
-            2
-        );
+        let installed_pages = list["result"]["installedPages"].as_array().unwrap();
+        assert_eq!(installed_pages.len(), 2);
+        assert!(!installed_pages.iter().any(|page| page["name"] == "00-page"));
 
         params["ref"] = json!("ojuny-server-modules:nextcloud");
         let show = call(&mut session, "servermodules.show", params.clone());
@@ -1301,12 +1304,39 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("server-nextcloud"));
+        let controls = render["result"]["controls"].as_array().unwrap();
+        assert_eq!(controls.len(), 1, "{render}");
+        assert_eq!(controls[0]["readonly"], true);
+        assert_eq!(controls[0]["value"], "false");
+        assert_eq!(controls[0]["widget"], "switch");
+
+        let mut reusable = server_modules_params();
+        reusable["ref"] = json!("ojuny-server-modules:nginx");
+        reusable["instance"] = json!("docs");
+        let nginx = call(&mut session, "servermodules.render", reusable);
+        assert!(nginx.get("error").is_none(), "{nginx}");
+        let controls = nginx["result"]["controls"].as_array().unwrap();
+        assert_eq!(controls.len(), 1, "{nginx}");
+        assert_eq!(controls[0]["readonly"], true);
+        assert_eq!(controls[0]["value"], "false");
+        assert!(controls[0]["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("ojuny.nginx.enable"));
 
         params["ref"] = json!("ojuny-server-modules:media");
         let meta = call(&mut session, "servermodules.show", params.clone());
         assert_eq!(meta["result"]["memberSources"].as_array().unwrap().len(), 2);
         let rendered = call(&mut session, "servermodules.render", params.clone());
-        assert_eq!(rendered["result"]["pages"].as_array().unwrap().len(), 2);
+        let pages = rendered["result"]["pages"].as_array().unwrap();
+        assert_eq!(pages.len(), 2);
+        for page in pages {
+            let controls = page["controls"].as_array().unwrap();
+            assert_eq!(controls.len(), 1, "{page}");
+            assert_eq!(controls[0]["readonly"], true);
+            assert_eq!(controls[0]["value"], "false");
+            assert_eq!(controls[0]["widget"], "switch");
+        }
 
         let check = call(&mut session, "servermodules.check", server_modules_params());
         assert!(check.get("error").is_none(), "{check}");
@@ -1361,13 +1391,9 @@ mod tests {
         assert!(response.get("error").is_none(), "{response}");
         assert_eq!(response["result"]["available"], false);
         assert_eq!(response["result"]["error"]["kind"], "missingCli");
-        assert_eq!(
-            response["result"]["installedPages"]
-                .as_array()
-                .unwrap()
-                .len(),
-            2
-        );
+        let pages = response["result"]["installedPages"].as_array().unwrap();
+        assert_eq!(pages.len(), 2);
+        assert!(!pages.iter().any(|page| page["name"] == "00-page"));
         let _ = std::fs::remove_dir_all(root);
     }
 
