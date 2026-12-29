@@ -1,0 +1,39 @@
+{
+  "repo": "ojuny-server-modules",
+  "id": "media-movies",
+  "resolvedId": "media-movies",
+  "name": "Media movies",
+  "description": "Movie library service.",
+  "version": 1,
+  "backendVersion": 1,
+  "kind": "service",
+  "reusable": false,
+  "optionPath": "media_movies",
+  "page": "pages/media-movies.nix",
+  "input": "ojuny-server-modules",
+  "rev": "abcdef1234567890abcdef1234567890abcdef12",
+  "dependencies": [],
+  "requiresRepositories": ["ojuny-server-modules"],
+  "services": [
+    {
+      "name": "Jellyfin Web UI",
+      "hostName": "media",
+      "protocol": "http",
+      "port": 8096,
+      "expose": "direct",
+      "authentication": "shared"
+    },
+    {
+      "name": "Jellyfin discovery",
+      "hostName": null,
+      "protocol": "udp",
+      "port": 7359,
+      "expose": "direct",
+      "authentication": "none"
+    }
+  ],
+  "installed": false,
+  "installedVersion": null,
+  "available": true,
+  "reason": null
+}

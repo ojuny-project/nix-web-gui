@@ -1,0 +1,39 @@
+{
+  "repo": "ojuny-server-modules",
+  "id": "media-stack",
+  "resolvedId": "media-stack",
+  "name": "Media stack",
+  "description": "Media download and index services.",
+  "version": 1,
+  "backendVersion": 1,
+  "kind": "service",
+  "reusable": false,
+  "optionPath": "media_stack",
+  "page": "pages/media-stack.nix",
+  "input": "ojuny-server-modules",
+  "rev": "abcdef1234567890abcdef1234567890abcdef12",
+  "dependencies": [],
+  "requiresRepositories": ["ojuny-server-modules"],
+  "services": [
+    {
+      "name": "qBittorrent Web UI",
+      "hostName": "qbittorrent",
+      "protocol": "http",
+      "port": 8080,
+      "expose": "proxy",
+      "authentication": "separate"
+    },
+    {
+      "name": "Prowlarr",
+      "hostName": "prowlarr",
+      "protocol": "http",
+      "port": 9696,
+      "expose": "proxy",
+      "authentication": "separate"
+    }
+  ],
+  "installed": false,
+  "installedVersion": null,
+  "available": true,
+  "reason": null
+}

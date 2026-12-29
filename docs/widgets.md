@@ -169,19 +169,50 @@ The panel has three top-level regions in this order:
   and the unavailable reason. The Install or Ensure action is disabled for an
   unavailable module. The filter and list stay in the left column while the
   selected module's **Preview** pane sits to their right in a two-column layout
-  that stacks on narrow widths. Preview calls `servermodules.show` and
-  `servermodules.render`. It shows metadata, dependencies, required
-  repositories, backend version, source repository, locked revision and page
-  path. A service or reusable module has Source, Generated and Rendered tabs:
-  Source shows the page source, Generated shows the raw generated Nix text, and
+  that stacks on narrow widths. Preview calls `servermodules.show` and, for a
+  service or reusable module, `servermodules.render`; it never calls
+  `servermodules.render` for a meta-module. It shows metadata, dependencies,
+  required repositories, backend version, source repository, locked revision
+  and page path. A service or reusable module also shows its **Service access**
+  list from `showData.services` (falling back to the catalogue module
+  `services`): each service shows its name, protocol, port and exposure mode,
+  a constructed internal URL, authentication mode and public-access mode.
+  Internal URLs are built from the top-level `serverHost` on the list response,
+  the service hostname, protocol, port and the current instance:
+  - `expose: "proxy"` omits the port suffix because the service is reached
+    through the reverse proxy (for example `http://cloud.<serverHost>`);
+  - `expose: "direct"` appends `:<port>` (for example
+    `http://media.<serverHost>:8096`);
+  - `{instance}` in a reusable service hostname is replaced with the current
+    instance; while the instance is empty the URL shows an `<instance>`
+    placeholder and asks for an instance name;
+  - a null hostname shows no URL with a "no hostname" note;
+  - non-HTTP protocols are shown as protocol endpoints such as
+    `tcp://...` or `udp://...` rather than web URLs.
+  Authentication is shown as `Separate authentication`,
+  `Shared authentication` or `No authentication`. Public access says that
+  proxy services work through the reverse proxy with no service port-forward,
+  direct services need a port-forward for TCP (or UDP for `udp`) on their
+  service port, `vpn-only` services are VPN only, and `local` services are local
+  only. A service or reusable module without a `services` array shows a safe
+  "service access information is unavailable" state.
+
+  A service or reusable module has Source, Generated and Rendered tabs: Source
+  shows the page source, Generated shows the raw generated Nix text, and
   Rendered renders the read-only `controls` from the `servermodules.render`
   response through `ServerModulePreview.svelte` using `Field` and
   `ControlInput.svelte` with the same labels, descriptions, groups and widget
-  choices as the settings pages. A meta-module has one `Source · member`,
-  `Generated · member` and `Rendered · member` tab per member, using the
-  `controls` on each `pages` item. When controls are absent or empty, Rendered
+  choices as the settings pages. When controls are absent or empty, Rendered
   shows a fallback message. A reusable module needs an instance before it
-  renders or installs.
+  renders or installs and before its `{instance}` service URLs are complete.
+
+  A meta-module renders `MetaModulePreview.svelte` instead of Source, Generated
+  and Rendered tabs. The preview lists the included members from the `show`
+  response `members` and `memberSources`, resolves each against the catalogue
+  metadata from `servermodules.list`, and shows the member name, repository and
+  ID, description, installed state, and service access details (URL,
+  authentication, public access). A member that cannot be resolved is shown by
+  its reference with an unresolved note instead of guessed metadata.
 - **Configuration** reads the manifest repository rows and overlays the staged
   `ojuny.servermodules` value. A repository that is absent from the built
   manifest is shown with a rebuild note. A declared URL that differs from the
@@ -198,6 +229,8 @@ The panel uses these RPC methods: `servermodules.list`, `servermodules.show`,
 `servermodules.render` keeps the generated page text in `content` (or on each
 `pages` entry) and returns read-only preview descriptors in top-level `controls`
 for a single module and in `controls` on each `pages` item for a meta-module.
+The widget calls `servermodules.render` only for service and reusable modules;
+a meta-module preview uses `servermodules.show` and the catalogue list instead.
 All of them run in the signed-in account's session worker. The worker builds an
 argument vector and never a shell string. The panel never runs the CLI in the
 root parent and never writes a page or Nix file itself.

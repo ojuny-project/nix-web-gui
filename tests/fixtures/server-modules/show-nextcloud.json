@@ -14,6 +14,16 @@
   "rev": "abcdef1234567890abcdef1234567890abcdef12",
   "dependencies": ["databases"],
   "requiresRepositories": ["ojuny-server-modules"],
+  "services": [
+    {
+      "name": "Web UI",
+      "hostName": "cloud",
+      "protocol": "http",
+      "port": 80,
+      "expose": "proxy",
+      "authentication": "separate"
+    }
+  ],
   "installed": true,
   "installedVersion": 1,
   "available": true,

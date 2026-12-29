@@ -672,7 +672,27 @@ mod tests {
         let value = list(root.to_str().unwrap(), &fixture_options(), None).unwrap();
         assert_eq!(value["available"], true);
         assert_eq!(value["duplicatePolicy"], "priority");
+        assert_eq!(value["serverHost"], "home.example.test");
         assert!(value["modules"].as_array().unwrap().len() >= 6);
+        let modules = value["modules"].as_array().unwrap();
+        let nextcloud = modules
+            .iter()
+            .find(|module| module["id"] == "nextcloud")
+            .unwrap();
+        assert_eq!(nextcloud["services"][0]["name"], "Web UI");
+        assert_eq!(nextcloud["services"][0]["hostName"], "cloud");
+        assert_eq!(nextcloud["services"][0]["expose"], "proxy");
+        let media_stack = modules
+            .iter()
+            .find(|module| module["id"] == "media-stack")
+            .unwrap();
+        assert_eq!(media_stack["services"].as_array().unwrap().len(), 2);
+        let media_movies = modules
+            .iter()
+            .find(|module| module["id"] == "media-movies")
+            .unwrap();
+        assert_eq!(media_movies["services"][0]["expose"], "direct");
+        assert_eq!(media_movies["services"][1]["protocol"], "udp");
         assert!(value["repositories"]
             .as_array()
             .unwrap()
@@ -810,6 +830,16 @@ mod tests {
         .unwrap();
         assert_eq!(shown["reusable"], true);
         assert!(shown["source"].as_str().unwrap().contains("@server-module"));
+        assert_eq!(shown["services"][0]["hostName"], "{instance}");
+        assert_eq!(shown["services"][0]["expose"], "proxy");
+        let nextcloud = show(
+            root.to_str().unwrap(),
+            &fixture_options(),
+            "ojuny-server-modules:nextcloud",
+        )
+        .unwrap();
+        assert_eq!(nextcloud["services"][0]["hostName"], "cloud");
+        assert_eq!(nextcloud["services"][0]["authentication"], "separate");
         let _ = fs::remove_dir_all(root);
     }
 

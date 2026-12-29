@@ -1,6 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import MetaModulePreview from "./MetaModulePreview.svelte";
   import ServerModulePreview from "./ServerModulePreview.svelte";
+  import ServerModuleServices from "./ServerModuleServices.svelte";
+  import type {
+    MetaModuleMember,
+    ServerModuleService,
+  } from "./serverModuleServices";
   import type { PreviewControl, RenderResult } from "../types";
 
   type ParsedValue = string | number | boolean | ParsedSet;
@@ -49,6 +55,7 @@
     installedVersion?: number | null;
     available?: boolean;
     reason?: string | null;
+    services?: ServerModuleService[] | null;
   };
 
   type InstalledPage = {
@@ -77,6 +84,7 @@
     command?: string;
     manifestPath?: string;
     duplicatePolicy?: string;
+    serverHost?: string | null;
     repositories?: CatalogueRepository[];
     modules?: CatalogueModule[];
     installedPages?: InstalledPage[];
@@ -111,6 +119,7 @@
     memberSources?: MemberSource[];
     members?: string[];
     repository?: CatalogueRepository | null;
+    serverHost?: string | null;
   };
 
   type PendingAction = {
@@ -174,6 +183,9 @@
     moduleMatches(module, filter),
   );
   $: groupedModules = groupModules(filteredModules);
+  $: serverHost = catalogue.serverHost ?? showData?.serverHost ?? "";
+  $: metaMembers =
+    selected?.kind === "meta" ? buildMetaMembers(showData, catalogue) : [];
   $: tabs = buildTabs(selected, showData, renderData);
   $: if (activeTab >= tabs.length) activeTab = 0;
   $: selectedRepository =
@@ -377,7 +389,8 @@
         ref: reference,
       });
       const renderPromise =
-        selected.reusable && !instancePattern.test(useInstance)
+        selected.kind === "meta" ||
+        (selected.reusable && !instancePattern.test(useInstance))
           ? Promise.resolve(null)
           : invoke<RenderResult>("servermodules.render", {
               ...baseParams(),
@@ -399,45 +412,109 @@
     }
   }
 
+  function findCatalogueMember(
+    catalogueData: Catalogue,
+    reference: string,
+    repo?: string | null,
+    id?: string | null,
+  ): CatalogueModule | null {
+    const modules = catalogueData.modules ?? [];
+    let refRepo = repo ?? null;
+    let refId = id ?? null;
+    if ((!refRepo || !refId) && reference.includes(":")) {
+      const [left, ...rest] = reference.split(":");
+      refRepo = refRepo ?? left;
+      refId = refId ?? rest.join(":");
+    }
+    if (refRepo) {
+      return (
+        modules.find(
+          (module) =>
+            module.repo === refRepo &&
+            (module.id === refId ||
+              module.resolvedId === refId ||
+              module.id === reference),
+        ) ?? null
+      );
+    }
+    if (refId) {
+      const matches = modules.filter(
+        (module) =>
+          module.id === refId || module.resolvedId === refId,
+      );
+      return matches.length === 1 ? matches[0] : null;
+    }
+    const matches = modules.filter(
+      (module) =>
+        module.id === reference || module.resolvedId === reference,
+    );
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  function buildMetaMembers(
+    shown: ShowResult | null,
+    catalogueData: Catalogue,
+  ): MetaModuleMember[] {
+    const entries: Array<{
+      reference: string;
+      repo?: string | null;
+      id?: string | null;
+    }> = [];
+    const seen = new Set<string>();
+    const remember = (
+      reference: string | null | undefined,
+      repo?: string | null,
+      id?: string | null,
+    ) => {
+      if (!reference || seen.has(reference)) return;
+      seen.add(reference);
+      entries.push({ reference, repo, id });
+    };
+    for (const source of shown?.memberSources ?? []) {
+      remember(source.member, source.repo, source.id);
+    }
+    for (const member of shown?.members ?? []) {
+      if (typeof member === "string") remember(member);
+    }
+    return entries.map((entry) => {
+      const module = findCatalogueMember(
+        catalogueData,
+        entry.reference,
+        entry.repo,
+        entry.id,
+      );
+      if (!module) {
+        return {
+          reference: entry.reference,
+          resolved: false,
+          name: entry.reference,
+          repo: entry.repo ?? null,
+          id: entry.id ?? null,
+          services: null,
+        };
+      }
+      return {
+        reference: entry.reference,
+        resolved: true,
+        name: module.name,
+        repo: module.repo,
+        id: module.id,
+        description: module.description ?? null,
+        installed: module.installed ?? null,
+        installedVersion: module.installedVersion ?? null,
+        available: module.available ?? null,
+        reason: module.reason ?? null,
+        services: module.services ?? null,
+      };
+    });
+  }
+
   function buildTabs(
     module: CatalogueModule | null,
     shown: ShowResult | null,
     rendered: RenderResult | null,
   ): Tab[] {
-    if (!module) return [];
-    if (module.kind === "meta") {
-      const sources = shown?.memberSources ?? [];
-      const pages = rendered?.pages ?? [];
-      const members: string[] = [];
-      const remember = (member: string | null | undefined) => {
-        if (member && !members.includes(member)) members.push(member);
-      };
-      for (const source of sources) remember(source.member);
-      for (const page of pages) remember(page.member);
-      const tabs: Tab[] = [];
-      for (const member of members) {
-        const source = sources.find((entry) => entry.member === member);
-        const page = pages.find((entry) => entry.member === member);
-        tabs.push({
-          label: `Source · ${member}`,
-          kind: "source",
-          content: source?.source ?? "The member page source is unavailable.",
-        });
-        if (page) {
-          tabs.push({
-            label: `Generated · ${member}`,
-            kind: "generated",
-            content: page.content,
-          });
-          tabs.push({
-            label: `Rendered · ${member}`,
-            kind: "rendered",
-            controls: page.controls ?? null,
-          });
-        }
-      }
-      return tabs;
-    }
+    if (!module || module.kind === "meta") return [];
     const tabs: Tab[] = [
       {
         label: "Source",
@@ -1081,26 +1158,46 @@
           </div>
         {/if}
 
-        {#if tabs.length}
-          <div class="preview-tabs" role="tablist">
-            {#each tabs as tab, index (tab.label)}
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === index}
-                class:active={activeTab === index}
-                onclick={() => (activeTab = index)}
-              >
-                {tab.label}
-              </button>
-            {/each}
+        {#if selected.kind === "meta"}
+          <div class="preview-meta" data-region="meta-preview">
+            <h5>Included modules</h5>
+            <MetaModulePreview
+              members={metaMembers}
+              {serverHost}
+              {instance}
+            />
           </div>
-          {#if tabs[activeTab]?.kind === "rendered"}
-            <div class="preview-rendered" data-tab="rendered">
-              <ServerModulePreview controls={tabs[activeTab]?.controls} />
+        {:else}
+          <div class="preview-services" data-section="service-access">
+            <h5>Service access</h5>
+            <ServerModuleServices
+              services={showData?.services ?? selected.services ?? null}
+              {serverHost}
+              {instance}
+            />
+          </div>
+
+          {#if tabs.length}
+            <div class="preview-tabs" role="tablist">
+              {#each tabs as tab, index (tab.label)}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === index}
+                  class:active={activeTab === index}
+                  onclick={() => (activeTab = index)}
+                >
+                  {tab.label}
+                </button>
+              {/each}
             </div>
-          {:else}
-            <pre class="preview-content" data-tab={tabs[activeTab]?.kind}>{tabs[activeTab]?.content ?? ""}</pre>
+            {#if tabs[activeTab]?.kind === "rendered"}
+              <div class="preview-rendered" data-tab="rendered">
+                <ServerModulePreview controls={tabs[activeTab]?.controls} />
+              </div>
+            {:else}
+              <pre class="preview-content" data-tab={tabs[activeTab]?.kind}>{tabs[activeTab]?.content ?? ""}</pre>
+            {/if}
           {/if}
         {/if}
       {/if}
@@ -1404,6 +1501,11 @@
   .module-meta {
     font-size: 0.85em;
     opacity: 0.75;
+  }
+
+  .preview-services h5,
+  .preview-meta h5 {
+    margin: 0.4rem 0 0.3rem;
   }
 
   .preview-tabs {

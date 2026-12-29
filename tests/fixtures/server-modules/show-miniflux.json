@@ -14,6 +14,24 @@
   "rev": "abcdef1234567890abcdef1234567890abcdef12",
   "dependencies": [],
   "requiresRepositories": ["ojuny-server-modules"],
+  "services": [
+    {
+      "name": "Web UI",
+      "hostName": "feeds",
+      "protocol": "http",
+      "port": 8080,
+      "expose": "proxy",
+      "authentication": "separate"
+    },
+    {
+      "name": "Feed fetcher",
+      "hostName": null,
+      "protocol": "tcp",
+      "port": 8081,
+      "expose": "vpn-only",
+      "authentication": "none"
+    }
+  ],
   "installed": true,
   "installedVersion": 2,
   "available": true,

@@ -1,0 +1,31 @@
+{
+  "repo": "ojuny-server-modules",
+  "id": "databases",
+  "resolvedId": "databases",
+  "name": "Databases",
+  "description": "Shared database service dependency.",
+  "version": 1,
+  "backendVersion": 1,
+  "kind": "service",
+  "reusable": false,
+  "optionPath": "databases",
+  "page": "pages/databases.nix",
+  "input": "ojuny-server-modules",
+  "rev": "abcdef1234567890abcdef1234567890abcdef12",
+  "dependencies": [],
+  "requiresRepositories": ["ojuny-server-modules"],
+  "services": [
+    {
+      "name": "PostgreSQL",
+      "hostName": null,
+      "protocol": "tcp",
+      "port": 5432,
+      "expose": "local",
+      "authentication": "none"
+    }
+  ],
+  "installed": false,
+  "installedVersion": null,
+  "available": true,
+  "reason": null
+}

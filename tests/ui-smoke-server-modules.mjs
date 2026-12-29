@@ -185,6 +185,25 @@ if (nextcloudPreview.tabs.indexOf('Source') > nextcloudPreview.tabs.indexOf('Gen
   || nextcloudPreview.tabs.indexOf('Generated') > nextcloudPreview.tabs.indexOf('Rendered')) {
   throw new Error(`service preview tabs are out of order: ${JSON.stringify(nextcloudPreview.tabs)}`);
 }
+const nextcloudService = await evaluate(`(() => {
+  const row = document.querySelector('[data-region="preview"] [data-service]');
+  if (!row) return null;
+  return {
+    text: row.textContent ?? '',
+    url: row.getAttribute('data-url') ?? '',
+    auth: row.getAttribute('data-auth') ?? '',
+    expose: row.getAttribute('data-expose') ?? '',
+  };
+})()`);
+if (!nextcloudService) throw new Error('the proxy service information is missing');
+if (nextcloudService.url !== 'http://cloud.home.example.test') {
+  throw new Error(`the proxy service URL has the wrong port suffix: ${nextcloudService.url}`);
+}
+for (const text of ['Web UI', 'http://cloud.home.example.test', 'Separate authentication', 'Works through the reverse proxy']) {
+  if (!nextcloudService.text.includes(text)) {
+    throw new Error(`the proxy service is missing ${text}: ${nextcloudService.text}`);
+  }
+}
 await click('[data-region="preview"] [role="tab"]', 'Generated');
 await settle(300);
 const generatedContent = await evaluate('document.querySelector(".preview-content")?.textContent ?? ""');
@@ -225,36 +244,96 @@ if (!renderedPreview.readOnly) {
   throw new Error('the rendered preview controls are not read-only');
 }
 
-await click('[data-module="ojuny-server-modules:media"] .module-select');
-await settle(1000);
-const metaTabs = await evaluate('[...document.querySelectorAll(\'[data-region="preview"] [role="tab"]\')].map((tab) => tab.textContent.trim())');
-for (const member of ['media-stack', 'media-movies']) {
-  for (const prefix of ['Source', 'Generated', 'Rendered']) {
-    if (!metaTabs.some((tab) => tab.includes(`${prefix} · ojuny-server-modules:${member}`))) {
-      throw new Error(`the meta ${prefix.toLowerCase()} tab is missing for ${member}: ${JSON.stringify(metaTabs)}`);
-    }
-  }
-}
-await click('[data-region="preview"] [role="tab"]', 'Rendered · ojuny-server-modules:media-stack');
-await settle(300);
-const metaRendered = await evaluate(`(() => {
-  const root = document.querySelector('[data-region="preview"] [data-tab="rendered"]');
-  const inputs = [...(root?.querySelectorAll('input, select, textarea') ?? [])];
+await click('[data-module="ojuny-server-modules:databases"] .module-select');
+await settle(700);
+const databaseService = await evaluate(`(() => {
+  const row = document.querySelector('[data-region="preview"] [data-service]');
+  if (!row) return null;
   return {
-    text: root?.textContent ?? '',
-    controls: root?.querySelectorAll('[data-control-path]').length ?? 0,
-    readOnly: inputs.every((input) => input.disabled),
+    text: row.textContent ?? '',
+    url: row.getAttribute('data-url') ?? '',
   };
 })()`);
-if (metaRendered.controls < 1 || !metaRendered.text.includes('Enable media-stack')) {
-  throw new Error(`the meta rendered tab did not render its member controls: ${metaRendered.text}`);
+if (!databaseService) throw new Error('the local service information is missing');
+if (databaseService.url !== '') {
+  throw new Error(`the local service should not have a URL: ${databaseService.url}`);
 }
-if (!metaRendered.readOnly) {
-  throw new Error('the meta rendered preview controls are not read-only');
+for (const text of ['PostgreSQL', 'No authentication', 'Local only', 'No hostname is assigned']) {
+  if (!databaseService.text.includes(text)) {
+    throw new Error(`the local service is missing ${text}: ${databaseService.text}`);
+  }
+}
+
+await click('[data-module="ojuny-server-modules:media"] .module-select');
+await settle(1000);
+const metaPreview = await evaluate(`(() => {
+  const preview = document.querySelector('[data-region="preview"]');
+  return {
+    tabs: [...preview.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim()),
+    members: [...preview.querySelectorAll('[data-meta-member]')].map((member) => ({
+      reference: member.getAttribute('data-meta-member'),
+      resolved: member.getAttribute('data-resolved'),
+      installed: member.getAttribute('data-installed'),
+      text: member.textContent ?? '',
+      services: [...member.querySelectorAll('[data-service]')].map((row) => ({
+        text: row.textContent ?? '',
+        url: row.getAttribute('data-url') ?? '',
+        auth: row.getAttribute('data-auth') ?? '',
+        expose: row.getAttribute('data-expose') ?? '',
+      })),
+    })),
+    text: preview.textContent ?? '',
+  };
+})()`);
+if (metaPreview.tabs.length) {
+  throw new Error(`the meta preview must not render per-member tabs: ${JSON.stringify(metaPreview.tabs)}`);
+}
+if (metaPreview.members.length !== 2) {
+  throw new Error(`the meta preview lists ${metaPreview.members.length} members`);
+}
+const metaStack = metaPreview.members.find((member) => member.reference === 'media-stack')
+  ?? metaPreview.members.find((member) => member.reference === 'ojuny-server-modules:media-stack');
+const metaMovies = metaPreview.members.find((member) => member.reference === 'media-movies')
+  ?? metaPreview.members.find((member) => member.reference === 'ojuny-server-modules:media-movies');
+if (!metaStack || !metaMovies) {
+  throw new Error(`the meta preview is missing a member reference: ${JSON.stringify(metaPreview.members)}`);
+}
+if (metaStack.resolved !== 'true' || metaMovies.resolved !== 'true') {
+  throw new Error('the meta preview did not resolve both catalogue members');
+}
+for (const text of ['Media stack', 'Media download and index services.', 'ojuny-server-modules:media-stack', 'Not installed', 'qBittorrent Web UI', 'http://qbittorrent.home.example.test', 'Prowlarr', 'http://prowlarr.home.example.test', 'Separate authentication']) {
+  if (!metaStack.text.includes(text)) {
+    throw new Error(`the meta media-stack member is missing ${text}: ${metaStack.text}`);
+  }
+}
+for (const text of ['Media movies', 'Movie library service.', 'ojuny-server-modules:media-movies', 'Not installed', 'Jellyfin Web UI', 'http://media.home.example.test:8096', 'Shared authentication', 'Requires a port-forward for TCP port 8096', 'Jellyfin discovery', 'No authentication', 'Requires a port-forward for UDP port 7359']) {
+  if (!metaMovies.text.includes(text)) {
+    throw new Error(`the meta media-movies member is missing ${text}: ${metaMovies.text}`);
+  }
+}
+if (metaStack.services.length !== 2 || metaMovies.services.length !== 2) {
+  throw new Error('the meta preview did not list all member services');
+}
+if (metaMovies.services[0].url !== 'http://media.home.example.test:8096') {
+  throw new Error(`the direct service URL is wrong: ${metaMovies.services[0].url}`);
+}
+if (metaMovies.services[1].url !== '') {
+  throw new Error(`the hostname-less UDP service should not have a URL: ${metaMovies.services[1].url}`);
 }
 
 await click('[data-module="ojuny-server-modules:nginx"] .module-select');
 await settle(1000);
+const nginxPlaceholder = await evaluate(`(() => {
+  const row = document.querySelector('[data-region="preview"] [data-service]');
+  return row ? { text: row.textContent ?? '', url: row.getAttribute('data-url') ?? '' } : null;
+})()`);
+if (!nginxPlaceholder) throw new Error('the reusable service information is missing');
+if (!nginxPlaceholder.url.includes('http://<instance>.home.example.test')) {
+  throw new Error(`the reusable service placeholder URL is missing: ${nginxPlaceholder.url}`);
+}
+if (!nginxPlaceholder.text.includes('Enter an instance name')) {
+  throw new Error(`the reusable service placeholder note is missing: ${nginxPlaceholder.text}`);
+}
 const instanceInput = '[data-region="preview"] .instance input';
 const installDisabledBefore = await evaluate(`(() => {
   const row = document.querySelector('[data-module="ojuny-server-modules:nginx"]');
@@ -265,6 +344,10 @@ if (installDisabledBefore !== true) {
 }
 await setValue(instanceInput, 'docs');
 await settle(1200);
+const nginxServiceUrl = await evaluate('document.querySelector(\'[data-region="preview"] [data-service] [data-service-url]\')?.textContent ?? ""');
+if (!nginxServiceUrl.includes('http://docs.home.example.test')) {
+  throw new Error(`the reusable service URL did not use the instance: ${nginxServiceUrl}`);
+}
 const installDisabledAfter = await evaluate(`(() => {
   const row = document.querySelector('[data-module="ojuny-server-modules:nginx"]');
   return [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Install')?.disabled ?? null;
@@ -290,6 +373,10 @@ if (!installedStatus.includes('installed modules/00-modules/server-nginx_docs.ni
 
 await click('[data-module="ojuny-server-modules:failing"] .module-select');
 await settle(700);
+const unknownServices = await evaluate('document.querySelector(\'[data-region="preview"] [data-state="services-unknown"]\')?.textContent ?? ""');
+if (!unknownServices.includes('Service access information is unavailable')) {
+  throw new Error(`the unknown service state is missing: ${unknownServices}`);
+}
 await click('[data-module="ojuny-server-modules:failing"] button', 'Install');
 await settle(300);
 await click('[data-region="confirm"] button', 'Confirm');

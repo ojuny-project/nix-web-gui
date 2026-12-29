@@ -3,6 +3,7 @@
   "apiVersion": 1,
   "baseContractVersion": 1,
   "duplicatePolicy": "priority",
+  "serverHost": "home.example.test",
   "repositories": [
     {
       "name": "ojuny-server-modules",
@@ -39,6 +40,16 @@
       "page": "pages/nextcloud.nix",
       "dependencies": ["databases"],
       "requiresRepositories": ["ojuny-server-modules"],
+      "services": [
+        {
+          "name": "Web UI",
+          "hostName": "cloud",
+          "protocol": "http",
+          "port": 80,
+          "expose": "proxy",
+          "authentication": "separate"
+        }
+      ],
       "reusable": false,
       "defaultInstance": null
     },
@@ -55,6 +66,16 @@
       "page": "pages/databases.nix",
       "dependencies": [],
       "requiresRepositories": ["ojuny-server-modules"],
+      "services": [
+        {
+          "name": "PostgreSQL",
+          "hostName": null,
+          "protocol": "tcp",
+          "port": 5432,
+          "expose": "local",
+          "authentication": "none"
+        }
+      ],
       "reusable": false,
       "defaultInstance": null
     },
@@ -71,6 +92,16 @@
       "page": "pages/nginx.nix",
       "dependencies": [],
       "requiresRepositories": ["ojuny-server-modules"],
+      "services": [
+        {
+          "name": "Reverse proxy",
+          "hostName": "{instance}",
+          "protocol": "http",
+          "port": 8080,
+          "expose": "proxy",
+          "authentication": "none"
+        }
+      ],
       "reusable": true,
       "defaultInstance": "web"
     },
@@ -87,6 +118,24 @@
       "page": "pages/miniflux.nix",
       "dependencies": [],
       "requiresRepositories": ["ojuny-server-modules"],
+      "services": [
+        {
+          "name": "Web UI",
+          "hostName": "feeds",
+          "protocol": "http",
+          "port": 8080,
+          "expose": "proxy",
+          "authentication": "separate"
+        },
+        {
+          "name": "Feed fetcher",
+          "hostName": null,
+          "protocol": "tcp",
+          "port": 8081,
+          "expose": "vpn-only",
+          "authentication": "none"
+        }
+      ],
       "reusable": false,
       "defaultInstance": null
     },
@@ -115,6 +164,24 @@
       "page": "pages/media-stack.nix",
       "dependencies": [],
       "requiresRepositories": ["ojuny-server-modules"],
+      "services": [
+        {
+          "name": "qBittorrent Web UI",
+          "hostName": "qbittorrent",
+          "protocol": "http",
+          "port": 8080,
+          "expose": "proxy",
+          "authentication": "separate"
+        },
+        {
+          "name": "Prowlarr",
+          "hostName": "prowlarr",
+          "protocol": "http",
+          "port": 9696,
+          "expose": "proxy",
+          "authentication": "separate"
+        }
+      ],
       "reusable": false,
       "defaultInstance": null
     },
@@ -131,6 +198,24 @@
       "page": "pages/media-movies.nix",
       "dependencies": [],
       "requiresRepositories": ["ojuny-server-modules"],
+      "services": [
+        {
+          "name": "Jellyfin Web UI",
+          "hostName": "media",
+          "protocol": "http",
+          "port": 8096,
+          "expose": "direct",
+          "authentication": "shared"
+        },
+        {
+          "name": "Jellyfin discovery",
+          "hostName": null,
+          "protocol": "udp",
+          "port": 7359,
+          "expose": "direct",
+          "authentication": "none"
+        }
+      ],
       "reusable": false,
       "defaultInstance": null
     },

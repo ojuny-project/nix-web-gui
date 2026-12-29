@@ -8,10 +8,13 @@ control_input="$root/frontend/packages/ui/src/lib/components/ControlInput.svelte
 features="$root/frontend/packages/ui/src/lib/features.ts"
 panel="$root/frontend/packages/ui/src/lib/controls/ServerModules.svelte"
 preview="$root/frontend/packages/ui/src/lib/controls/ServerModulePreview.svelte"
+services_panel="$root/frontend/packages/ui/src/lib/controls/ServerModuleServices.svelte"
+services_helper="$root/frontend/packages/ui/src/lib/controls/serverModuleServices.ts"
+meta_preview="$root/frontend/packages/ui/src/lib/controls/MetaModulePreview.svelte"
 engine="$root/engine/src/server_modules.rs"
 rpc="$root/server/src/rpc.rs"
 
-for file in "$types" "$control" "$control_input" "$features" "$panel" "$preview" "$engine" "$rpc"; do
+for file in "$types" "$control" "$control_input" "$features" "$panel" "$preview" "$services_panel" "$services_helper" "$meta_preview" "$engine" "$rpc"; do
   test -f "$file"
 done
 
@@ -46,9 +49,29 @@ if grep -Fq 'Installed pages' "$panel"; then
 fi
 grep -Fq 'module-browser' "$panel"
 grep -Fq 'ServerModulePreview.svelte' "$panel"
-grep -Fq 'Source ·' "$panel"
-grep -Fq 'Generated ·' "$panel"
-grep -Fq 'Rendered ·' "$panel"
+grep -Fq 'ServerModuleServices.svelte' "$panel"
+grep -Fq 'MetaModulePreview.svelte' "$panel"
+grep -Fq 'data-region="meta-preview"' "$panel"
+grep -Fq 'data-section="service-access"' "$panel"
+if grep -Fq 'Source ·' "$panel" || grep -Fq 'Generated ·' "$panel" || grep -Fq 'Rendered ·' "$panel"; then
+  echo "the meta-module preview must not render per-member Source/Generated/Rendered tabs" >&2
+  exit 1
+fi
+grep -Fq 'selected.kind === "meta"' "$panel"
+grep -Fq 'serverHost' "$panel"
+grep -Fq 'metaMembers' "$panel"
+grep -Fq 'Separate authentication' "$services_helper"
+grep -Fq 'Shared authentication' "$services_helper"
+grep -Fq 'No authentication' "$services_helper"
+grep -Fq 'Works through the reverse proxy' "$services_helper"
+grep -Fq 'Requires a port-forward' "$services_helper"
+grep -Fq 'VPN only.' "$services_helper"
+grep -Fq 'Local only.' "$services_helper"
+grep -Fq '{instance}' "$services_helper"
+grep -Fq 'Service access information is unavailable' "$services_panel"
+grep -Fq 'data-meta-member' "$meta_preview"
+grep -Fq 'data-installed-state' "$meta_preview"
+grep -Fq 'ServerModuleServices.svelte' "$meta_preview"
 grep -Fq 'Force remove' "$panel"
 grep -Fq 'DEFAULT_MANIFEST_PATH' "$engine"
 grep -Fq 'DEFAULT_COMMAND' "$engine"

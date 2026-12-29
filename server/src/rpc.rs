@@ -1285,7 +1285,15 @@ mod tests {
         let list = call(&mut session, "servermodules.list", params.clone());
         assert!(list.get("error").is_none(), "{list}");
         assert_eq!(list["result"]["available"], true);
-        assert!(list["result"]["modules"].as_array().unwrap().len() >= 6);
+        assert_eq!(list["result"]["serverHost"], "home.example.test");
+        let listed_modules = list["result"]["modules"].as_array().unwrap();
+        assert!(listed_modules.len() >= 6);
+        let listed_nextcloud = listed_modules
+            .iter()
+            .find(|module| module["id"] == "nextcloud")
+            .unwrap();
+        assert_eq!(listed_nextcloud["services"][0]["hostName"], "cloud");
+        assert_eq!(listed_nextcloud["services"][0]["expose"], "proxy");
         let installed_pages = list["result"]["installedPages"].as_array().unwrap();
         assert_eq!(installed_pages.len(), 2);
         assert!(!installed_pages.iter().any(|page| page["name"] == "00-page"));
@@ -1297,6 +1305,8 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("@server-module"));
+        assert_eq!(show["result"]["services"][0]["hostName"], "cloud");
+        assert_eq!(show["result"]["services"][0]["authentication"], "separate");
 
         let render = call(&mut session, "servermodules.render", params.clone());
         assert!(render.get("error").is_none(), "{render}");
@@ -1326,6 +1336,7 @@ mod tests {
 
         params["ref"] = json!("ojuny-server-modules:media");
         let meta = call(&mut session, "servermodules.show", params.clone());
+        assert_eq!(meta["result"]["members"].as_array().unwrap().len(), 2);
         assert_eq!(meta["result"]["memberSources"].as_array().unwrap().len(), 2);
         let rendered = call(&mut session, "servermodules.render", params.clone());
         let pages = rendered["result"]["pages"].as_array().unwrap();

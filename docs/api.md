@@ -1450,8 +1450,15 @@ manifest and fixture command.
 ### `servermodules.list`
 
 Runs `server-modules list --json`. The result is the CLI list object plus
-`available`, `command`, `manifestPath` and `installedPages`. `installedPages` is
-read from `modules/00-modules/` in the open flake. Only `.nix` files with a
+`available`, `command`, `manifestPath` and `installedPages`. The CLI list object
+carries the top-level `serverHost` (the configured `<hostname>.<domain>`) and
+each module may carry a `services` array. Every service entry has `name`,
+`hostName` (nullable, and may contain `{instance}` for reusable modules),
+`protocol` (`http`, `https`, `tcp` or `udp`), `port`, `expose` (`proxy`,
+`direct`, `vpn-only` or `local`) and `authentication` (`separate`, `shared` or
+`none`). The widget uses `serverHost` and `services` to show internal URLs,
+authentication modes and public-access guidance. `installedPages` is read from
+`modules/00-modules/` in the open flake. Only `.nix` files with a
 `# @server-module` provenance header are listed; other files in that directory,
 such as `00-page.nix`, are ignored and are not offered for removal. Each entry
 carries `file`, `path`, `name`, `repo`, `input`, `id`, `rev`,
@@ -1484,8 +1491,25 @@ Response (abridged):
   "result": {
     "schemaVersion": 1,
     "duplicatePolicy": "priority",
+    "serverHost": "home.example.test",
     "repositories": [],
-    "modules": [],
+    "modules": [
+      {
+        "repo": "ojuny-server-modules",
+        "id": "nextcloud",
+        "kind": "service",
+        "services": [
+          {
+            "name": "Web UI",
+            "hostName": "cloud",
+            "protocol": "http",
+            "port": 80,
+            "expose": "proxy",
+            "authentication": "separate"
+          }
+        ]
+      }
+    ],
     "available": true,
     "command": "server-modules",
     "manifestPath": "/etc/ojuny/server-modules/inputs.json",
@@ -1497,9 +1521,12 @@ Response (abridged):
 ### `servermodules.show`
 
 Runs `server-modules show <repo>:<id> --json`. The result is the CLI module
-record plus `repository`, `source` for a service or reusable module, and
-`memberSources` for a meta-module. `source` is the page template, not the
-rendered page.
+record, including its `services` array when present, plus `repository`, `source`
+for a service or reusable module, and `members`/`memberSources` for a
+meta-module. `source` is the page template, not the rendered page. The widget
+renders a meta-module preview from `members`/`memberSources` and the module
+metadata from `servermodules.list` instead of calling `servermodules.render` for
+the meta-module.
 
 ### `servermodules.render`
 

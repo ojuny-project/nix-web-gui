@@ -38,7 +38,7 @@ The `Test` column states the implementation status: `implemented`, `partial`, or
 | Users | expander editor | `control.setTyped`, `structure.*` | account cards, validation, password action, home-manager sync | yes | implemented |
 | Facter | hardware profile | `control.setTyped` | UI select with `profileCatalog` profiles | yes | implemented |
 | Secure Boot | stage dialog | `secureboot.*` | status panel plus setup actions | yes | partial |
-| Server modules | settings widget | `servermodules.list`, `servermodules.show`, `servermodules.render`, `servermodules.install`, `servermodules.ensure`, `servermodules.reinstall`, `servermodules.remove`, `servermodules.check` | installed modules, grouped available modules with a side-by-side preview pane, configuration, and Source/Generated/Rendered tabs with read-only control rendering; reinstall and remove confirmations | yes | implemented |
+| Server modules | settings widget | `servermodules.list`, `servermodules.show`, `servermodules.render`, `servermodules.install`, `servermodules.ensure`, `servermodules.reinstall`, `servermodules.remove`, `servermodules.check` | installed modules, grouped available modules with a side-by-side preview pane, configuration, service access URLs/authentication/public-access info, Source/Generated/Rendered tabs for services and reusable modules, a dedicated meta-module member preview, and read-only control rendering; reinstall and remove confirmations | yes | implemented |
 | Save | save button | `edits.apply` | app shell | yes | implemented |
 | Diff | diff dialog | `edits.preview` | staged-change panel | yes | implemented |
 | Add file | file dialog | `file.add`, `file.templates` | sidebar Add file button and panel | yes | implemented |
@@ -97,13 +97,16 @@ The `Test` column states the implementation status: `implemented`, `partial`, or
   configuration. The available filter and list sit beside the selected module's
   metadata and preview pane in a two-column layout that stacks on narrow widths.
   The panel covers global enable, repository enable and priority, duplicate
-  policy, the grouped catalogue, Source/Generated/Rendered preview tabs, one
-  Source, Generated and Rendered tab per meta-module member, read-only rendered
-  controls through the shared `ControlInput.svelte` and
-  `ServerModulePreview.svelte`, installed module state, and confirmed install,
-  ensure, reinstall and remove actions. The panel uses the fixed manifest and
-  CLI defaults and runs every CLI call in the session worker. A missing CLI
-  shows the warning state and disables the actions.
+  policy, the grouped catalogue, per-module service access details with
+  constructed internal URLs, authentication and public-access guidance,
+  Source/Generated/Rendered preview tabs for service and reusable modules,
+  read-only rendered controls through the shared `ControlInput.svelte` and
+  `ServerModulePreview.svelte`, a dedicated meta-module preview listing included
+  members with their metadata, service access and installed state without
+  per-member render tabs, installed module state, and confirmed install, ensure,
+  reinstall and remove actions. The panel uses the fixed manifest and CLI
+  defaults and runs every CLI call in the session worker. A missing CLI shows
+  the warning state and disables the actions.
 - A Secure Boot status card with firmware mode, setup mode, key bundle, keys,
   Lanzaboote state, signed files, Windows, BitLocker, ESP space, warnings, and
   the stage title and detail.
