@@ -160,7 +160,8 @@ The panel has three top-level regions in this order:
   Each row shows the resolved page name, source repository, source revision,
   backend version, file path, and the state from `servermodules.check` (`current`,
   `stale`, `disabled source`, `orphaned` or `policy drift`). Reinstall and
-  Remove require an inline confirmation. Remove is disabled while the page
+  Remove require a fixed confirmation dialog so the action is always visible
+  regardless of page scroll. Remove is disabled while the page
   enable assignment is true. A page without a single enable assignment uses the
   confirmed `Force remove` path, which passes `--force`.
 - **Available modules** calls `servermodules.list`, groups the resolved modules

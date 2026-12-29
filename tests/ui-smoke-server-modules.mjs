@@ -374,6 +374,25 @@ if (installDisabledAfter !== false) {
 await click('[data-module="ojuny-server-modules:nginx"] button', 'Install');
 await settle(300);
 const installConfirm = await evaluate('document.querySelector(\'[data-region="confirm"]\')?.textContent ?? ""');
+const installConfirmVisible = await evaluate(`(() => {
+  const panel = document.querySelector('[data-region="confirm"]');
+  if (!panel) return null;
+  const rect = panel.getBoundingClientRect();
+  const style = getComputedStyle(panel);
+  return {
+    position: style.position,
+    top: rect.top,
+    bottom: rect.bottom,
+    viewportHeight: window.innerHeight,
+  };
+})()`);
+if (!installConfirmVisible) throw new Error('the install confirmation dialog is missing');
+if (
+  installConfirmVisible.top >= installConfirmVisible.viewportHeight
+  || installConfirmVisible.bottom <= 0
+) {
+  throw new Error(`the install confirmation is outside the viewport: ${JSON.stringify(installConfirmVisible)}`);
+}
 for (const text of ['modules/00-modules/server-nginx_docs.nix', 'overwritten', 'docs']) {
   if (!installConfirm.includes(text) && !(text === 'overwritten' && installConfirm.includes('written'))) {
     throw new Error(`the install confirmation is missing ${text}: ${installConfirm}`);

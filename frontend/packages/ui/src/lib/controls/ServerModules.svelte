@@ -1323,37 +1323,45 @@
   </section>
 
   {#if pending}
-    <section class="confirm-panel" data-region="confirm">
-      <h4>{pending.title}</h4>
-      <ul>
-        {#each pending.details as detail}
-          <li>{detail}</li>
-        {/each}
-      </ul>
-      {#if stagedEdits > 0}
-        <p class="warning-text">
-          The settings session has {stagedEdits} staged edit{stagedEdits === 1 ? "" : "s"}.
-          Page file writes and the next settings save are separate operations.
-        </p>
-      {/if}
-      <div class="confirm-actions">
-        <button
-          type="button"
-          onclick={runPending}
-          disabled={actionBusy || !canAct}
-        >
-          {actionBusy ? "Working..." : "Confirm"}
-        </button>
-        <button
-          type="button"
-          class="ghost"
-          onclick={() => (pending = null)}
-          disabled={actionBusy}
-        >
-          Cancel
-        </button>
+    <div class="confirm-backdrop" role="presentation">
+      <div
+        class="confirm-panel"
+        data-region="confirm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="server-modules-confirm-title"
+      >
+        <h4 id="server-modules-confirm-title">{pending.title}</h4>
+        <ul>
+          {#each pending.details as detail}
+            <li>{detail}</li>
+          {/each}
+        </ul>
+        {#if stagedEdits > 0}
+          <p class="warning-text">
+            The settings session has {stagedEdits} staged edit{stagedEdits === 1 ? "" : "s"}.
+            Page file writes and the next settings save are separate operations.
+          </p>
+        {/if}
+        <div class="confirm-actions">
+          <button
+            type="button"
+            onclick={runPending}
+            disabled={actionBusy || !canAct}
+          >
+            {actionBusy ? "Working..." : "Confirm"}
+          </button>
+          <button
+            type="button"
+            class="ghost"
+            onclick={() => (pending = null)}
+            disabled={actionBusy}
+          >
+            Cancel
+          </button>
+        </div>
       </div>
-    </section>
+    </div>
   {/if}
 </div>
 
@@ -1596,12 +1604,28 @@
     color: #d08770;
   }
 
+  .confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgb(0 0 0 / 0.55);
+  }
+
   .confirm-panel {
+    width: min(40rem, 100%);
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
     border: 1px solid #88c0d0;
     border-radius: 8px;
     padding: 0.75rem;
     display: grid;
     gap: 0.5rem;
+    background: var(--surface, #2e3440);
+    color: inherit;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
   }
 
   .confirm-panel h4 {
