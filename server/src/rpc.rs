@@ -1294,6 +1294,7 @@ mod tests {
             .unwrap();
         assert_eq!(listed_nextcloud["services"][0]["hostName"], "cloud");
         assert_eq!(listed_nextcloud["services"][0]["expose"], "proxy");
+        assert_eq!(listed_nextcloud["services"][0]["authentication"], "integrated");
         let installed_pages = list["result"]["installedPages"].as_array().unwrap();
         assert_eq!(installed_pages.len(), 2);
         assert!(!installed_pages.iter().any(|page| page["name"] == "00-page"));
@@ -1306,7 +1307,7 @@ mod tests {
             .unwrap()
             .contains("@server-module"));
         assert_eq!(show["result"]["services"][0]["hostName"], "cloud");
-        assert_eq!(show["result"]["services"][0]["authentication"], "separate");
+        assert_eq!(show["result"]["services"][0]["authentication"], "integrated");
 
         let render = call(&mut session, "servermodules.render", params.clone());
         assert!(render.get("error").is_none(), "{render}");

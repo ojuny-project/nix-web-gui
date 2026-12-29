@@ -189,8 +189,10 @@ The panel has three top-level regions in this order:
   - a null hostname shows no URL with a "no hostname" note;
   - non-HTTP protocols are shown as protocol endpoints such as
     `tcp://...` or `udp://...` rather than web URLs.
-  Authentication is shown as `Separate authentication`,
-  `Shared authentication` or `No authentication`. Public access says that
+  Authentication is shown as `Integrated authentication`,
+  `Separate authentication`, `Shared authentication` or `No authentication`.
+  Integrated authentication means the service uses system PAM or the integrated
+  Nix-backed LDAP directory. Public access says that
   proxy services work through the reverse proxy with no service port-forward,
   direct services need a port-forward for TCP (or UDP for `udp`) on their
   service port, `vpn-only` services are VPN only, and `local` services are local

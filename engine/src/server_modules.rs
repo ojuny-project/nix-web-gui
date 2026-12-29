@@ -682,6 +682,7 @@ mod tests {
         assert_eq!(nextcloud["services"][0]["name"], "Web UI");
         assert_eq!(nextcloud["services"][0]["hostName"], "cloud");
         assert_eq!(nextcloud["services"][0]["expose"], "proxy");
+        assert_eq!(nextcloud["services"][0]["authentication"], "integrated");
         let media_stack = modules
             .iter()
             .find(|module| module["id"] == "media-stack")
@@ -839,7 +840,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(nextcloud["services"][0]["hostName"], "cloud");
-        assert_eq!(nextcloud["services"][0]["authentication"], "separate");
+        assert_eq!(nextcloud["services"][0]["authentication"], "integrated");
         let _ = fs::remove_dir_all(root);
     }
 

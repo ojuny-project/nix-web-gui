@@ -199,7 +199,7 @@ if (!nextcloudService) throw new Error('the proxy service information is missing
 if (nextcloudService.url !== 'http://cloud.home.example.test') {
   throw new Error(`the proxy service URL has the wrong port suffix: ${nextcloudService.url}`);
 }
-for (const text of ['Web UI', 'http://cloud.home.example.test', 'Separate authentication', 'Works through the reverse proxy']) {
+for (const text of ['Web UI', 'http://cloud.home.example.test', 'Integrated authentication', 'Works through the reverse proxy']) {
   if (!nextcloudService.text.includes(text)) {
     throw new Error(`the proxy service is missing ${text}: ${nextcloudService.text}`);
   }

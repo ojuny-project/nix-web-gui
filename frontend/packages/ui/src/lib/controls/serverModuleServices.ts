@@ -98,6 +98,8 @@ export function authenticationLabel(
   switch ((authentication ?? "").trim().toLowerCase()) {
     case "separate":
       return "Separate authentication";
+    case "integrated":
+      return "Integrated authentication";
     case "shared":
       return "Shared authentication";
     case "none":

@@ -60,6 +60,7 @@ fi
 grep -Fq 'selected.kind === "meta"' "$panel"
 grep -Fq 'serverHost' "$panel"
 grep -Fq 'metaMembers' "$panel"
+grep -Fq 'Integrated authentication' "$services_helper"
 grep -Fq 'Separate authentication' "$services_helper"
 grep -Fq 'Shared authentication' "$services_helper"
 grep -Fq 'No authentication' "$services_helper"

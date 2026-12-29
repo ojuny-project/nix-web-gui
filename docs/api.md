@@ -1455,8 +1455,8 @@ carries the top-level `serverHost` (the configured `<hostname>.<domain>`) and
 each module may carry a `services` array. Every service entry has `name`,
 `hostName` (nullable, and may contain `{instance}` for reusable modules),
 `protocol` (`http`, `https`, `tcp` or `udp`), `port`, `expose` (`proxy`,
-`direct`, `vpn-only` or `local`) and `authentication` (`separate`, `shared` or
-`none`). The widget uses `serverHost` and `services` to show internal URLs,
+`direct`, `vpn-only` or `local`) and `authentication` (`separate`, `integrated`,
+`shared` or `none`). The widget uses `serverHost` and `services` to show internal URLs,
 authentication modes and public-access guidance. `installedPages` is read from
 `modules/00-modules/` in the open flake. Only `.nix` files with a
 `# @server-module` provenance header are listed; other files in that directory,
@@ -1505,7 +1505,7 @@ Response (abridged):
             "protocol": "http",
             "port": 80,
             "expose": "proxy",
-            "authentication": "separate"
+            "authentication": "integrated"
           }
         ]
       }
