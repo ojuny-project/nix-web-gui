@@ -453,7 +453,7 @@
     const resolved = module.resolvedId ?? module.id;
     const suffix =
       module.reusable && instance.trim() ? `_${instance.trim()}` : "";
-    return `modules/server/server-${resolved}${suffix}.nix`;
+    return `modules/00-modules/server-${resolved}${suffix}.nix`;
   }
 
   function requestInstall(module: CatalogueModule) {

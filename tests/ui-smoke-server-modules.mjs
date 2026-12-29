@@ -217,7 +217,7 @@ if (installDisabledAfter !== false) {
 await click('[data-module="ojuny-server-modules:nginx"] button', 'Install');
 await settle(300);
 const installConfirm = await evaluate('document.querySelector(\'[data-region="confirm"]\')?.textContent ?? ""');
-for (const text of ['modules/server/server-nginx_docs.nix', 'overwritten', 'docs']) {
+for (const text of ['modules/00-modules/server-nginx_docs.nix', 'overwritten', 'docs']) {
   if (!installConfirm.includes(text) && !(text === 'overwritten' && installConfirm.includes('written'))) {
     throw new Error(`the install confirmation is missing ${text}: ${installConfirm}`);
   }
@@ -225,7 +225,7 @@ for (const text of ['modules/server/server-nginx_docs.nix', 'overwritten', 'docs
 await click('[data-region="confirm"] button', 'Confirm');
 await settle(1500);
 const installedStatus = await evaluate('document.querySelector(\'[data-state="action-status"]\')?.textContent ?? ""');
-if (!installedStatus.includes('installed modules/server/server-nginx_docs.nix')) {
+if (!installedStatus.includes('installed modules/00-modules/server-nginx_docs.nix')) {
   throw new Error(`the install action did not report its output: ${installedStatus}`);
 }
 
@@ -241,7 +241,7 @@ if (!failureMessage.includes('module is broken')) {
 }
 
 const nextcloudRow = await evaluate(`(() => {
-  const row = document.querySelector('[data-installed="modules/server/server-nextcloud.nix"]');
+  const row = document.querySelector('[data-installed="modules/00-modules/server-nextcloud.nix"]');
   if (!row) return { error: 'the installed Nextcloud page is missing' };
   return {
     state: row.querySelector('.state')?.textContent.trim() ?? '',
@@ -260,20 +260,20 @@ if (nextcloudRow.reinstallDisabled !== false) {
   throw new Error('reinstall is disabled while the page is enabled');
 }
 
-await click('[data-installed="modules/server/server-miniflux.nix"] button', 'Remove');
+await click('[data-installed="modules/00-modules/server-miniflux.nix"] button', 'Remove');
 await settle(300);
 const removeConfirm = await evaluate('document.querySelector(\'[data-region="confirm"]\')?.textContent ?? ""');
-if (!removeConfirm.includes('modules/server/server-miniflux.nix')) {
+if (!removeConfirm.includes('modules/00-modules/server-miniflux.nix')) {
   throw new Error('the remove confirmation does not name the page');
 }
 await click('[data-region="confirm"] button', 'Confirm');
 await settle(1200);
 const removedStatus = await evaluate('document.querySelector(\'[data-state="action-status"]\')?.textContent ?? ""');
-if (!removedStatus.includes('removed modules/server/server-miniflux.nix')) {
+if (!removedStatus.includes('removed modules/00-modules/server-miniflux.nix')) {
   throw new Error(`the remove action did not report its output: ${removedStatus}`);
 }
 
-await click('[data-installed="modules/server/server-family.nix"] button', 'Force remove');
+await click('[data-installed="modules/00-modules/server-family.nix"] button', 'Force remove');
 await settle(300);
 const forceConfirm = await evaluate('document.querySelector(\'[data-region="confirm"]\')?.textContent ?? ""');
 if (!forceConfirm.includes('--force')) {
@@ -282,7 +282,7 @@ if (!forceConfirm.includes('--force')) {
 await click('[data-region="confirm"] button', 'Confirm');
 await settle(1200);
 const forcedStatus = await evaluate('document.querySelector(\'[data-state="action-status"]\')?.textContent ?? ""');
-if (!forcedStatus.includes('removed modules/server/server-family.nix')) {
+if (!forcedStatus.includes('removed modules/00-modules/server-family.nix')) {
   throw new Error(`the force remove action did not report its output: ${forcedStatus}`);
 }
 

@@ -71,23 +71,23 @@ case "$command" in
       exit 3
     fi
     if [ "$id" = "nginx" ] && [ -n "$instance" ]; then
-      echo "installed modules/server/server-nginx_$instance.nix"
+      echo "installed modules/00-modules/server-nginx_$instance.nix"
     else
-      echo "installed modules/server/server-$id.nix"
+      echo "installed modules/00-modules/server-$id.nix"
     fi
     ;;
   ensure)
-    echo "ensured modules/server for $id"
+    echo "ensured modules/00-modules for $id"
     ;;
   reinstall)
-    echo "reinstalled modules/server/server-$id.nix"
+    echo "reinstalled modules/00-modules/server-$id.nix"
     ;;
   remove)
     if [ "$force" -eq 0 ] && [ "$id" = "nextcloud" ]; then
       echo "server-nextcloud.nix is enabled; disable it and rebuild before removal" >&2
       exit 4
     fi
-    echo "removed modules/server/server-$id.nix"
+    echo "removed modules/00-modules/server-$id.nix"
     ;;
   check)
     cat "$directory/check.json"

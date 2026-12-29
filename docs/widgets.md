@@ -168,7 +168,7 @@ The panel has four regions:
   Source and a Rendered tab. A meta-module has one Source tab and one Rendered
   tab per member. A reusable module needs an instance before it renders or
   installs.
-- **Installed pages** reads `modules/server/` through `servermodules.list`. Each
+- **Installed pages** reads `modules/00-modules/` through `servermodules.list`. Each
   row shows the resolved page name, source repository, source revision, backend
   version, file path, and the state from `servermodules.check` (`current`,
   `stale`, `disabled source`, `orphaned` or `policy drift`). Reinstall and

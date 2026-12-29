@@ -1261,11 +1261,11 @@ mod tests {
             &[
                 ("flake.nix", "{ outputs = { self }: { }; }\n"),
                 (
-                    "modules/server/server-nextcloud.nix",
+                    "modules/00-modules/server-nextcloud.nix",
                     "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=nextcloud rev=abcdef12 backendVersion=1\n\n{ inputs, ... }: {\n  ojuny.nextcloud.enable = true;\n}\n",
                 ),
                 (
-                    "modules/server/server-miniflux.nix",
+                    "modules/00-modules/server-miniflux.nix",
                     "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=miniflux rev=abcdef12 backendVersion=2\n\n{ inputs, ... }: {\n  ojuny.miniflux.enable = false;\n}\n",
                 ),
             ],
@@ -1341,7 +1341,7 @@ mod tests {
         assert!(remove["result"]["output"]
             .as_str()
             .unwrap()
-            .contains("removed modules/server/server-miniflux.nix"));
+            .contains("removed modules/00-modules/server-miniflux.nix"));
 
         let _ = std::fs::remove_dir_all(root);
     }

@@ -478,9 +478,9 @@ fn read_page(manifest_path: &str, page: &str) -> Option<String> {
     fs::read_to_string(resolved).ok()
 }
 
-/// One record per installed page under `modules/server/`.
+/// One record per installed page under `modules/00-modules/`.
 pub fn installed_pages(root: &str) -> Vec<Value> {
-    let directory = Path::new(root).join("modules/server");
+    let directory = Path::new(root).join("modules/00-modules");
     let Ok(entries) = fs::read_dir(&directory) else {
         return Vec::new();
     };
@@ -606,20 +606,20 @@ mod tests {
             std::thread::current().id()
         ));
         let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(root.join("modules/server")).unwrap();
+        fs::create_dir_all(root.join("modules/00-modules")).unwrap();
         fs::write(root.join("flake.nix"), "{ outputs = { self }: { }; }\n").unwrap();
         fs::write(
-            root.join("modules/server/server-nextcloud.nix"),
+            root.join("modules/00-modules/server-nextcloud.nix"),
             "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=nextcloud rev=abcdef12 backendVersion=1\n\n{ inputs, ... }: {\n  ojuny.nextcloud.enable = true;\n}\n",
         )
         .unwrap();
         fs::write(
-            root.join("modules/server/server-miniflux.nix"),
+            root.join("modules/00-modules/server-miniflux.nix"),
             "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=miniflux rev=abcdef12 backendVersion=2\n\n{ inputs, ... }: {\n  ojuny.miniflux.enable = false;\n}\n",
         )
         .unwrap();
         fs::write(
-            root.join("modules/server/server-family.nix"),
+            root.join("modules/00-modules/server-family.nix"),
             "# @server-module repo=ojuny-server-modules input=ojuny-server-modules id=family rev=abcdef12 backendVersion=1\n\n{ inputs, ... }: {\n  ojuny.family.one.enable = false;\n  ojuny.family.two.enable = false;\n}\n",
         )
         .unwrap();
@@ -725,7 +725,7 @@ mod tests {
         assert!(value["output"]
             .as_str()
             .unwrap()
-            .contains("installed modules/server/server-nginx_docs.nix"));
+            .contains("installed modules/00-modules/server-nginx_docs.nix"));
         let arguments = fs::read_to_string(root.join(".server-modules-args")).unwrap();
         let arguments: Vec<&str> = arguments.lines().collect();
         assert!(arguments.contains(&"--instance"));

@@ -1451,7 +1451,7 @@ manifest and fixture command.
 
 Runs `server-modules list --json`. The result is the CLI list object plus
 `available`, `command`, `manifestPath` and `installedPages`. `installedPages` is
-read from `modules/server/` in the open flake. It carries `file`, `path`, `name`,
+read from `modules/00-modules/` in the open flake. It carries `file`, `path`, `name`,
 `repo`, `input`, `id`, `rev`, `backendVersion`, `enableState`, `enabled`,
 `requireForce` and `module`.
 
