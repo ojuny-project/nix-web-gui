@@ -138,6 +138,21 @@ if (!(regionOrder[0] < regionOrder[1] && regionOrder[1] < regionOrder[2])) {
 if (!(await waitFor(`Boolean(document.querySelector('[data-repository="acme-modules"]')) && document.querySelectorAll('[data-module]').length > 0`))) {
   throw new Error('the catalogue did not load');
 }
+const moduleListScroll = await evaluate(`(() => {
+  const list = document.querySelector('[data-region="catalogue"] [data-region="module-list"]');
+  if (!list) return null;
+  const style = getComputedStyle(list);
+  return {
+    overflowY: style.overflowY,
+    maxHeight: style.maxHeight,
+    scrollHeight: list.scrollHeight,
+    clientHeight: list.clientHeight,
+  };
+})()`);
+if (!moduleListScroll) throw new Error('the available module scrollbox is missing');
+if (moduleListScroll.overflowY !== 'auto' || moduleListScroll.maxHeight === 'none') {
+  throw new Error(`the available module list is not a bounded scrollbox: ${JSON.stringify(moduleListScroll)}`);
+}
 const canonicalChecked = await evaluate(`(() => {
   const row = document.querySelector('[data-repository="ojuny-server-modules"]');
   return Boolean(row?.querySelector('input[type="checkbox"]')?.checked);

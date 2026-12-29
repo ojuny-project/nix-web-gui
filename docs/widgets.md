@@ -169,7 +169,11 @@ The panel has three top-level regions in this order:
   and the unavailable reason. The Install or Ensure action is disabled for an
   unavailable module. The filter and list stay in the left column while the
   selected module's **Preview** pane sits to their right in a two-column layout
-  that stacks on narrow widths. Preview calls `servermodules.show` and, for a
+  that stacks on narrow widths. The available module list is its own bounded
+  scrollbox (`data-region="module-list"`, with `overflow-y: auto` and a
+  viewport-clamped `max-height`), so selecting a module near the bottom keeps
+  the Preview pane beside it instead of requiring a page scroll back to the
+  top. Preview calls `servermodules.show` and, for a
   service or reusable module, `servermodules.render`; it never calls
   `servermodules.render` for a meta-module. It shows metadata, dependencies,
   required repositories, backend version, source repository, locked revision
@@ -222,8 +226,8 @@ The panel has three top-level regions in this order:
   falls back to a raw editor so an edit is never dropped.
 
 The `ServerModules` regions keep stable attributes: `data-region="installed"`,
-`data-region="catalogue"`, `data-region="preview"` and
-`data-region="configuration"`.
+`data-region="catalogue"`, `data-region="module-list"`,
+`data-region="preview"` and `data-region="configuration"`.
 
 The panel uses these RPC methods: `servermodules.list`, `servermodules.show`,
 `servermodules.render`, `servermodules.install`, `servermodules.ensure`,

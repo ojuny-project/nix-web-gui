@@ -48,6 +48,8 @@ if grep -Fq 'Installed pages' "$panel"; then
   exit 1
 fi
 grep -Fq 'module-browser' "$panel"
+grep -Fq 'data-region="module-list"' "$panel"
+grep -Fq 'overflow-y: auto' "$panel"
 grep -Fq 'ServerModulePreview.svelte' "$panel"
 grep -Fq 'ServerModuleServices.svelte' "$panel"
 grep -Fq 'MetaModulePreview.svelte' "$panel"

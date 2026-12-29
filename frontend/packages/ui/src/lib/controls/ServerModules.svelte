@@ -1077,46 +1077,48 @@
       {:else if !groupedModules.length}
         <p class="muted">No module matches the filter.</p>
       {/if}
-      {#each groupedModules as group (group.repo)}
-        <div class="module-group" data-module-repo={group.repo}>
-          <h4>{group.repo}</h4>
-          {#each group.modules as module (`${module.repo}:${module.id}`)}
-            <div
-              class="module-row"
-              class:selected={selected?.repo === module.repo &&
-                selected?.id === module.id}
-              data-module={`${module.repo}:${module.id}`}
-            >
-              <button
-                type="button"
-                class="module-select"
-                onclick={() => selectModule(module)}
+      <div class="module-list" data-region="module-list">
+        {#each groupedModules as group (group.repo)}
+          <div class="module-group" data-module-repo={group.repo}>
+            <h4>{group.repo}</h4>
+            {#each group.modules as module (`${module.repo}:${module.id}`)}
+              <div
+                class="module-row"
+                class:selected={selected?.repo === module.repo &&
+                  selected?.id === module.id}
+                data-module={`${module.repo}:${module.id}`}
               >
-                <span class="module-name">{module.name}</span>
-                <span class="module-meta">
-                  {module.resolvedId ?? module.id} · v{module.version ?? "?"} ·
-                  backend {module.backendVersion ?? "?"} · {module.kind}
-                  {#if module.reusable}· reusable{/if}
-                  {#if module.installed}· installed{/if}
-                </span>
-                {#if module.available === false}
-                  <span class="warning-text">{module.reason ?? "Unavailable"}</span>
-                {/if}
-              </button>
-              <button
-                type="button"
-                class="small"
-                disabled={!canAct ||
-                  module.available === false ||
-                  (module.reusable === true && !instanceValid)}
-                onclick={() => requestInstall(module)}
-              >
-                {module.kind === "meta" ? "Ensure" : "Install"}
-              </button>
-            </div>
-          {/each}
-        </div>
-      {/each}
+                <button
+                  type="button"
+                  class="module-select"
+                  onclick={() => selectModule(module)}
+                >
+                  <span class="module-name">{module.name}</span>
+                  <span class="module-meta">
+                    {module.resolvedId ?? module.id} · v{module.version ?? "?"} ·
+                    backend {module.backendVersion ?? "?"} · {module.kind}
+                    {#if module.reusable}· reusable{/if}
+                    {#if module.installed}· installed{/if}
+                  </span>
+                  {#if module.available === false}
+                    <span class="warning-text">{module.reason ?? "Unavailable"}</span>
+                  {/if}
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  disabled={!canAct ||
+                    module.available === false ||
+                    (module.reusable === true && !instanceValid)}
+                  onclick={() => requestInstall(module)}
+                >
+                  {module.kind === "meta" ? "Ensure" : "Install"}
+                </button>
+              </div>
+            {/each}
+          </div>
+        {/each}
+      </div>
     </section>
 
     <section class="region" data-region="preview">
@@ -1439,10 +1441,19 @@
   }
 
   .repository-list,
+  .module-list,
   .module-group,
   .installed-row {
     display: grid;
     gap: 0.5rem;
+  }
+
+  .module-list {
+    max-height: clamp(16rem, 65vh, 48rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 0.25rem;
+    scrollbar-gutter: stable;
   }
 
   .repository-row,
