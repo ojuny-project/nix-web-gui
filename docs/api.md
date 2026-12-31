@@ -29,6 +29,8 @@ to an `engine` call. Method names and error codes follow the existing
 - `GET /api/lsp` upgrades to a `nixd` LSP bridge. It needs the session cookie and
   the same origin check as the RPC endpoint.
 - `GET /api/theme` returns the active base16 name.
+- `GET /api/hostname` returns `{ "hostname": "<name>" }` or `{ "hostname": null }`
+  and needs no session. The login card and document title use it.
 - `GET /api/health` returns `{ "status": "ok", "version": "<crate version>" }`
   and needs no session.
 - `GET /api/state` returns the startup flake, recent flakes, hostname,
@@ -85,6 +87,7 @@ methods always run in the root parent.
 | Method | Body | Result |
 |---|---|---|
 | `GET /api/me` | none | `{ username, csrf }` or `401` |
+| `GET /api/hostname` | none | `{ hostname }` |
 | `GET /api/state` | none | `{ flake, configFlake, recentFlakes, hostname, page, auth, theme }` or `401` |
 | `POST /api/login` | `{ username, password }` | sets the session cookie, returns `{ username, csrf }` |
 | `POST /api/logout` | none | clears the session and drops the worker |

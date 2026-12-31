@@ -10,6 +10,9 @@ account must be able to read and write the flake directory. The page code is
 `/home/den/repos/ojuny-future-repos/nix-web-gui/frontend/packages/app/src/App.svelte`
 calls `GET /api/me` on load. A `401` shows the login form in
 `/home/den/repos/ojuny-future-repos/nix-web-gui/frontend/packages/app/src/pages/Login.svelte`.
+Before sign-in the page also calls `GET /api/hostname`, which needs no session,
+and uses the server hostname for the login card and the document title. After
+sign-in the top bar shows the same hostname.
 
 - `POST /api/login` sends `{ "username": "...", "password": "..." }`.
 - The server checks the device account through PAM service

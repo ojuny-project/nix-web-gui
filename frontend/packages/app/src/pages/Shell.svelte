@@ -45,6 +45,7 @@
   export let user: User;
   export let onLogout: () => void;
   export let popout: string | null = null;
+  export let serverHostname = "";
 
   let root = "";
   let search = "";
@@ -472,7 +473,7 @@
 
     getState()
       .then(async (state) => {
-        hostname = state.hostname ?? "";
+        hostname = state.hostname ?? serverHostname;
         recentFlakes = state.recentFlakes ?? [];
         const initial =
           state.flake ??
@@ -2417,7 +2418,7 @@
   <header class="topbar">
     <div class="title">
       <span class="mark">N</span>
-      <span>{root ? root.split("/").at(-1) : "Settings"}</span>
+      <span class="brand">{hostname || serverHostname || (root ? root.split("/").at(-1) : "Settings")}</span>
       {#if !popoutMode}
         <input
           class="search-input"

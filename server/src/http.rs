@@ -105,6 +105,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/theme", get(get_theme))
+        .route("/api/hostname", get(get_hostname))
         .route("/api/state", get(get_state))
         .route("/api/me", get(me))
         .route("/api/login", post(login))
@@ -155,6 +156,10 @@ async fn health() -> Json<Value> {
 
 async fn get_theme(State(state): State<AppState>) -> Json<ThemeState> {
     Json(state.theme.current())
+}
+
+async fn get_hostname() -> Json<Value> {
+    Json(json!({ "hostname": hostname() }))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1446,6 +1451,7 @@ mod inventory_tests {
         for path in [
             "/api/health",
             "/api/theme",
+            "/api/hostname",
             "/api/me",
             "/api/state",
             "/api/events",
@@ -1555,6 +1561,15 @@ mod inventory_tests {
         let (_, _, body) = get(&app, "/api/theme", None).await;
         assert_eq!(body["name"], "everforest-dark-hard");
         assert_eq!(body["source"], path.display().to_string());
+    }
+
+    // INVENTORY: http.3.4
+    #[tokio::test]
+    async fn hostname_is_available_before_sign_in() {
+        let app = router(state());
+        let (status, _, body) = get(&app, "/api/hostname", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.get("hostname").is_some());
     }
 
     // INVENTORY: http.4.1

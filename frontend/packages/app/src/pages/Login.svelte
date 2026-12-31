@@ -2,6 +2,7 @@
   import { login, type User } from "../api";
 
   export let onLogin: (user: User) => void;
+  export let hostname = "";
 
   let username = "";
   let password = "";
@@ -24,7 +25,7 @@
 
 <main class="login">
   <section class="login-card">
-    <p class="eyebrow">nix-web-gui</p>
+    <p class="eyebrow">{hostname || "nix-web-gui"}</p>
     <h1>Sign in</h1>
     <p class="muted">
       Use your device account. The same account works here and on the local

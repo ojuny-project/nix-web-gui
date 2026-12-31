@@ -49,6 +49,13 @@ export async function getTheme(): Promise<ThemeState> {
   return response.json();
 }
 
+export async function getHostname(): Promise<string | null> {
+  const response = await fetch("/api/hostname", { credentials: "same-origin" });
+  if (!response.ok) throw new Error(await readError(response));
+  const body = (await response.json()) as { hostname?: string | null };
+  return body.hostname ?? null;
+}
+
 export async function rpc<T>(
   method: string,
   params: unknown,

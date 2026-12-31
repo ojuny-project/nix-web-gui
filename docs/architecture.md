@@ -306,8 +306,8 @@ prompts, file descriptors, or environment updates after spawn.
 ## HTTP surface
 
 `/api/health`, `/api/login`, `/api/logout`, `/api/me`, `/api/state`,
-`/api/theme`, `/api/rpc`, `/api/events`, `/api/terminal`, and `/api/lsp` are the
-API routes. The rest of the path is served from the built frontend with
+`/api/theme`, `/api/hostname`, `/api/rpc`, `/api/events`, `/api/terminal`, and
+`/api/lsp` are the API routes. The rest of the path is served from the built frontend with
 `index.html` as the fallback.
 
 A middleware adds the CSP and the security headers to every response. Login

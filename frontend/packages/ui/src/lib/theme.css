@@ -205,6 +205,7 @@ label:where(:not(.switch):not(.field-label)) {
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .error {
@@ -273,14 +274,21 @@ label:where(:not(.switch):not(.field-label)) {
 
 .title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
+  min-width: 0;
   font-weight: 650;
   color: var(--text-strong);
 }
 
+.brand {
+  white-space: nowrap;
+}
+
 .mark {
   display: grid;
+  flex-shrink: 0;
   width: 1.7rem;
   height: 1.7rem;
   place-items: center;
@@ -917,6 +925,7 @@ button.tiny {
 
 .search-input {
   width: min(22rem, 30vw);
+  min-width: 0;
   margin-left: 0.75rem;
 }
 
